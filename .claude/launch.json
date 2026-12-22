@@ -1,0 +1,4 @@
+{ "version": "0.0.1", "configurations": [
+  { "name": "api", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@showroom/api"], "port": 4000 },
+  { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@showroom/web"], "port": 5173 }
+] }

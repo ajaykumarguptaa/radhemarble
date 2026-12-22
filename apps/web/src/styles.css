@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+@import '@fontsource/marcellus/latin-400.css';
+@import '@fontsource/marcellus/latin-ext-400.css';
+@import '@fontsource-variable/hanken-grotesk';
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff; --color-transparent: transparent; --color-current: currentColor;
+  --color-paper: #F7F5F0; --color-sand: #EFECE5; --color-card: #FFFFFF; --color-line: #E5E1D9; --color-line-strong: #CFC9BE;
+  --color-ink: #20201E; --color-soft: #77736D;
+  /* Darker partners of the brand greys and clay, for small text at WCAG AA contrast. */
+  --color-muted: #64605A; --color-clay: #A66B50; --color-clay-deep: #86503A;
+  --color-ok: #27845A; --color-ok-deep: #1D6846; --color-warn: #C18A32; --color-warn-deep: #7D5514; --color-bad: #C7473D; --color-bad-deep: #A3352C;
+  --font-sans: 'Hanken Grotesk Variable', system-ui, sans-serif; --font-display: 'Marcellus', 'Hanken Grotesk Variable', serif;
+  --radius-*: initial; --radius-sm: 8px; --radius-md: 12px; --radius-lg: 20px; --radius-xl: clamp(24px, 3vw, 40px); --radius-full: 999px;
+  --shadow-*: initial; --shadow-pop: 0 12px 32px -12px rgb(32 32 30 / .22);
+  --breakpoint-*: initial; --breakpoint-xs: 22.5rem; --breakpoint-sm: 30rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; --breakpoint-xl: 80rem; --breakpoint-2xl: 96rem;
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+}
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 6rem; }
+  body { @apply bg-paper font-sans text-ink antialiased; font-size: 1rem; line-height: 1.55; }
+  h1, h2, h3, h4 { @apply font-display; font-weight: 400; letter-spacing: -.012em; line-height: 1.12; text-wrap: balance; }
+  /* Marcellus has one weight. Never let the browser fake a bold. */
+  .font-display, h1, h2, h3, h4 { font-synthesis: none; }
+  /* Admin is a working tool: plain sans headings read faster in dense screens. */
+  .admin { --font-display: var(--font-sans); }
+  .admin :is(h1, h2, h3, h4) { font-weight: 600; letter-spacing: -.02em; }
+  p { text-wrap: pretty; }
+  button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
+  button:not(:disabled), summary, select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-clay-deep); outline-offset: 2px; }
+  dialog { max-width: none; max-height: none; color: inherit; }
+  dialog::backdrop { background: rgb(32 32 30 / .5); }
+  body:has(dialog[open]) { overflow: hidden; }
+  input[type='checkbox'], input[type='radio'] { accent-color: var(--color-ink); }
+}
+@layer components {
+  .wrap { width: 100%; max-width: 88rem; margin-inline: auto; padding-inline: max(1rem, env(safe-area-inset-left)); }
+  @media (width >= 48rem) { .wrap { padding-inline: 2rem; } }
+  @media (width >= 80rem) { .wrap { padding-inline: 3rem; } }
+  .display, .title { font-kerning: none; } /* Splitting letters drops kerning, so the resting text must match. */
+  .display { font-size: clamp(2.75rem, 1.5rem + 5.4vw, 6rem); line-height: 1; letter-spacing: -.025em; }
+  .title { font-size: clamp(2rem, 1.5rem + 2.1vw, 3.5rem); line-height: 1.06; letter-spacing: -.018em; }
+  /* 16px on phones stops iOS zooming into a focused field. */
+  .field { @apply block min-h-12 w-full rounded-md border border-line-strong bg-card px-3.5 py-2.5 text-base text-ink transition-colors placeholder:text-soft hover:border-soft focus:border-ink disabled:bg-sand disabled:text-muted aria-invalid:border-bad md:min-h-11 md:text-[.9375rem]; }
+  select.field { appearance: none; padding-right: 2.5rem; background-repeat: no-repeat; background-position: right .875rem center; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%2364605A' stroke-width='2'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E"); }
+  .scroller { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scroll-padding-inline: 1rem; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .admin .title { font-size: 1.75rem; line-height: 1.15; letter-spacing: -.025em; }
+  .link { @apply underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink; }
+}
+/* Where the browser can, corners follow a continuous curve instead of a quarter circle. */
+@layer base { @supports (corner-shape: superellipse(1.4)) { :is([class*='rounded-'], .field):not(.rounded-full) { corner-shape: superellipse(1.4); } } }
+/* Set by components/motion.tsx while text waits to enter the screen. */
+[data-motion] { opacity: 0; }
+.text-pressure-title.is-stroke span { position: relative; }
+.text-pressure-title.is-stroke span::after { content: attr(data-char); position: absolute; left: 0; top: 0; color: transparent; z-index: -1; -webkit-text-stroke: var(--text-pressure-stroke-width) var(--text-pressure-stroke-color); }
+/* Split letters are a hair wider; no dots while they move. */
+[data-name]:has(> *) { text-overflow: clip; }
+@media print { [data-motion] { opacity: 1; } }
+/* Cards. GSAP owns transform, CSS owns scale and shadow, so the two never fight. */
+.card-photo { transition: box-shadow .5s var(--ease-out), scale .35s var(--ease-out); }
+.card-photo img { transition: scale .9s var(--ease-out); }
+.card-light { position: absolute; left: 50%; top: 50%; width: 55%; aspect-ratio: 1; translate: -50% -50%; border-radius: 999px; background: #fff; filter: blur(38px); opacity: 0; mix-blend-mode: soft-light; pointer-events: none; transition: opacity .45s; }
+.group:focus-within .card-photo img { scale: 1.05; }
+@media (hover: hover) and (pointer: fine) { .group:hover .card-photo { box-shadow: 0 26px 40px -26px rgb(32 32 30 / .5); } .group:hover .card-photo img { scale: 1.06; } .group:hover .card-light { opacity: .85; } }
+@media (hover: none) { .group:active .card-photo { scale: .97; } }
+@media (prefers-reduced-motion: reduce) { .group .card-photo, .group .card-photo img { scale: none !important; } .card-light { display: none; } }
+/* Room for descenders, which the line mask would otherwise cut. */
+.split-line-mask { padding-bottom: .16em; margin-bottom: -.16em; }
+@layer utilities { .tnum { font-variant-numeric: tabular-nums; } .pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom)); } }
+@keyframes sheet-up { from { transform: translateY(100%); } } @keyframes slide-left { from { transform: translateX(-100%); } } @keyframes slide-right { from { transform: translateX(100%); } } @keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

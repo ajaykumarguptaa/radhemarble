@@ -1,0 +1,46 @@
+{
+  "name": "showroom-platform",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c yellow,cyan \"npm run dev -w @showroom/api\" \"npm run dev -w @showroom/web\"",
+    "build": "npm run build -w @showroom/api && npm run build -w @showroom/web",
+    "typecheck": "concurrently -g -n shared,api,web \"npm run typecheck -w @showroom/shared\" \"npm run typecheck -w @showroom/api\" \"npm run typecheck -w @showroom/web\"",
+    "test": "concurrently -g -n shared,api \"npm run test -w @showroom/shared\" \"npm run test -w @showroom/api\"",
+    "test:e2e": "playwright test",
+    "db:generate": "npm run db:generate -w @showroom/api",
+    "db:migrate": "npm run db:migrate -w @showroom/api",
+    "db:seed": "npm run db:seed -w @showroom/api"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.12",
+    "@types/pdfkit": "^0.17.7",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/supertest": "^7.2.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
+    "supertest": "^7.3.2",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
