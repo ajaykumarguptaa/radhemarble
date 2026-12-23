@@ -21,4 +21,4 @@ USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s CMD wget -qO- http://localhost:4000/health || exit 1
 # With ADMIN_EMAIL and ADMIN_PASSWORD set, the first administrator is created. An existing one is never changed.
-CMD ["sh", "-c", "node apps/api/dist/db/migrate.js && if [ -n \"$ADMIN_PASSWORD\" ]; then node apps/api/dist/scripts/create-admin.js; fi && exec node apps/api/dist/server.js"]
+CMD ["sh", "-c", "node apps/api/dist/db/migrate.js && if [ -n \"$ADMIN_PASSWORD\" ]; then node apps/api/dist/scripts/create-admin.js; fi && if [ \"$IMPORT_DEMO_CATALOGUE\" = \"1\" ]; then node apps/api/dist/db/seed.js; fi && exec node apps/api/dist/server.js"]

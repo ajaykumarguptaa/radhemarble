@@ -1,20 +1,44 @@
 /** Demo catalogue for development. Creates no fake orders, customers, reviews or sales. */
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
 import { env } from '../config/env.ts'
-import { productInput, saveProduct, setCollectionProducts } from '../modules/catalog/catalog.service.ts'
-import { createSlab, stockIn } from '../modules/inventory/inventory.service.ts'
+import { productInput, saveProduct } from '../modules/catalog/catalog.service.ts'
+import { addSlab, trackedVariant, whole } from '../modules/inventory/inventory.service.ts'
+import { applyMovement, upsertBatch } from '../modules/inventory/ledger.ts'
+import { getSettings } from '../modules/settings/settings.service.ts'
 import { slugify } from '../utils/misc.ts'
 import { bootstrapRoles, createStaff } from './bootstrap.ts'
 import { db, pool, schema } from './client.ts'
 
-if (env.NODE_ENV === 'production') throw new Error('The demo seed never runs in production')
-if (await db.$count(schema.products)) { console.log('Catalogue is not empty; nothing seeded'); process.exit(0) }
-await bootstrapRoles()
+const productionDemo = env.NODE_ENV === 'production'
+if (productionDemo && process.env.IMPORT_DEMO_CATALOGUE !== '1') throw new Error('Explicit IMPORT_DEMO_CATALOGUE=1 is required for a hosted demo')
 const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env
-if (ADMIN_EMAIL && ADMIN_PASSWORD) await createStaff(ADMIN_EMAIL, ADMIN_PASSWORD, 'super_admin', 'Super Admin')
-const [admin] = await db.select().from(schema.users).limit(1)
-if (!admin) throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD in .env first')
+if (!productionDemo) {
+  await bootstrapRoles()
+  if (ADMIN_EMAIL && ADMIN_PASSWORD) await createStaff(ADMIN_EMAIL, ADMIN_PASSWORD, 'super_admin', 'Super Admin')
+}
+try {
+await db.transaction(async (tx) => {
+  // Serialize imports and reject non-empty catalogues without modifying their data.
+  await tx.execute(sql`select pg_advisory_xact_lock(48392019)`)
+  if (await tx.$count(schema.products)) { console.log('Catalogue is not empty; nothing seeded'); return }
+  if (productionDemo) {
+    await tx.execute(sql`lock table categories, brands, media_assets, warehouses, products, collections, banners in share row exclusive mode`)
+    const occupied = await Promise.all([tx.$count(schema.products), tx.$count(schema.categories), tx.$count(schema.brands), tx.$count(schema.mediaAssets), tx.$count(schema.warehouses), tx.$count(schema.collections), tx.$count(schema.banners)])
+    if (occupied.some(Boolean)) throw new Error('Hosted demo requires an empty catalogue, media library and warehouses')
+  }
+  const [admin] = productionDemo
+    ? await tx.select().from(schema.users).where(eq(schema.users.email, (ADMIN_EMAIL ?? '').toLowerCase())).limit(1)
+    : await tx.select().from(schema.users).limit(1)
+  if (!admin) throw new Error('Create the administrator before importing a catalogue')
+  if (productionDemo) {
+    const settings = await getSettings(tx)
+    const demoSettings = {
+      home: { ...settings.home, announcement: 'DEMO CATALOGUE — Sample products, prices and stock. Not actual availability.', newsletterEnabled: false },
+      shop: { ...settings.shop, viewOnly: true },
+    }
+    for (const [key, value] of Object.entries(demoSettings)) await tx.insert(schema.businessSettings).values({ key, value }).onConflictDoUpdate({ target: schema.businessSettings.key, set: { value, updatedAt: new Date() } })
+  }
 
 const PHOTO: Record<string, [string, string]> = {
   livingConcrete: ['1600607687939-ce8a6c25118c', 'Open living room with pale stone floor and timber wall'], dining: ['1600607687920-4e2a09cf159d', 'Dining room with polished floor and black table'],
@@ -31,7 +55,7 @@ const assets = new Map<string, string>()
 async function img(key: string, alt?: string) {
   if (assets.has(key)) return assets.get(key)!
   const photo = PHOTO[key]
-  const [a] = await db.insert(schema.mediaAssets).values(photo
+  const [a] = await tx.insert(schema.mediaAssets).values(photo
     ? { provider: 'external', publicId: `unsplash/photo-${photo[0]}`, secureUrl: `https://images.unsplash.com/photo-${photo[0]}`, folder: 'showroom/showroom', altText: photo[1], format: 'jpg' }
     : { provider: 'external', publicId: `demo/${key}`, secureUrl: `/demo/${key}.webp`, folder: key.startsWith('slab') ? 'showroom/products/slabs' : key.startsWith('tile') ? 'showroom/products/tiles' : 'showroom/products/marble', altText: alt ?? key, format: 'webp', width: key.startsWith('slab') ? 1200 : 1000, height: key.startsWith('slab') ? 750 : 1000 }).returning()
   assets.set(key, a!.id); return a!.id
@@ -39,7 +63,7 @@ async function img(key: string, alt?: string) {
 const cats = new Map<string, string>()
 const TILE = ['Water absorption', 'Slip rating', 'Edge', 'Suitable for'], STONE = ['Origin', 'Sealing', 'Suitable for']
 const cat = async (name: string, parent: string | null, image: string | null, description: string, specTemplate: string[] = [], alt?: string) => {
-  const [c] = await db.insert(schema.categories).values({ name, slug: slugify(name), parentId: parent ? cats.get(parent) : null, imageId: image ? await img(image, alt) : null, description, specTemplate, sortOrder: cats.size }).returning()
+  const [c] = await tx.insert(schema.categories).values({ name, slug: slugify(name), parentId: parent ? cats.get(parent) : null, imageId: image ? await img(image, alt) : null, description, specTemplate, sortOrder: cats.size }).returning()
   cats.set(name, c!.id)
 }
 await cat('Tiles', null, 'tile-terrazzo', 'Floor and wall tiles by the box, with the coverage of every box stated.', TILE, 'Terrazzo-look tiles')
@@ -58,9 +82,9 @@ await cat('Tile Adhesives', 'Adhesives and Grout', null, 'Polymer-modified adhes
 
 const brands = new Map<string, string>()
 for (const [name, description] of [['Corvane', 'Porcelain and vitrified tiles'], ['Pietra Nord', 'Marble, granite and natural stone'], ['Ostra', 'Basins, baths and bathroom suites'], ['Halden', 'Taps, showers and kitchen fittings'], ['Fieldline', 'Tools, adhesives and grouts']]) {
-  const [b] = await db.insert(schema.brands).values({ name: name!, slug: slugify(name!), description: description!, isFeatured: true }).returning(); brands.set(name!, b!.id)
+  const [b] = await tx.insert(schema.brands).values({ name: name!, slug: slugify(name!), description: description!, isFeatured: true }).returning(); brands.set(name!, b!.id)
 }
-const whs = await db.insert(schema.warehouses).values([{ code: 'MAIN', name: 'Showroom store' }, { code: 'YARD', name: 'Stone yard' }]).returning()
+const whs = await tx.insert(schema.warehouses).values([{ code: productionDemo ? 'DEMO-MAIN' : 'MAIN', name: productionDemo ? 'DEMO Showroom store' : 'Showroom store' }, { code: productionDemo ? 'DEMO-YARD' : 'YARD', name: productionDemo ? 'DEMO Stone yard' : 'Stone yard' }]).returning()
 const [main, yard] = [whs[0]!.id, whs[1]!.id]
 
 type P = Partial<Omit<z.input<typeof productInput>, 'variants'>> & { variants?: Record<string, unknown>[]; images: string[]; cat: string; brand: string; stock?: number[]; cost?: number }
@@ -68,12 +92,19 @@ const ids = new Map<string, string>()
 let serial = 100
 async function product(name: string, p: P) {
   const { images, cat: c, brand, stock, cost, variants = [], ...rest } = p
-  const code = `${c.replace(/[^A-Z]/g, '').padEnd(2, 'X')}${++serial}`
+  const code = `${productionDemo ? 'DEMO-' : ''}${c.replace(/[^A-Z]/g, '').padEnd(2, 'X')}${++serial}`
   const imageIds: string[] = []; for (const i of images) imageIds.push(await img(i, name))
-  const id = await saveProduct(productInput.parse({ name, sku: code, categoryId: cats.get(c), brandId: brands.get(brand), status: 'active', imageIds, ...rest, variants: variants.map((v, i) => ({ ...v, sku: `${code}-${i + 1}` })) }))
+  const id = await saveProduct(productInput.parse({ name: productionDemo ? `${name} (Demo)` : name, sku: code, categoryId: cats.get(c), brandId: brands.get(brand), status: 'active', imageIds, ...rest, variants: variants.map((v, i) => ({ ...v, sku: `${code}-${i + 1}` })) }), undefined, tx)
   ids.set(name, id)
-  const vs = await db.select().from(schema.productVariants).where(eq(schema.productVariants.productId, id)).orderBy(schema.productVariants.sortOrder)
-  for (const [i, q] of (stock ?? []).entries()) if (q > 0) await stockIn({ variantId: vs[i]!.id, warehouseId: main!, quantity: q, unitCost: (cost ?? 100).toFixed(2), batchNumber: `OPEN-${code}`, note: 'Opening stock' }, admin!.id)
+  const vs = await tx.select().from(schema.productVariants).where(eq(schema.productVariants.productId, id)).orderBy(schema.productVariants.sortOrder)
+  for (const [i, q] of (stock ?? []).entries()) if (q > 0) {
+    const variantId = vs[i]!.id, warehouseId = main!, unitCost = (cost ?? 100).toFixed(2)
+    const { v, slabs } = await trackedVariant(tx, variantId)
+    if (slabs) throw new Error('Slab stock requires individual measurements')
+    whole(v.stockUnit, q)
+    const batchId = await upsertBatch(tx, { variantId, warehouseId, batchNumber: `OPEN-${code}`, qty: q, unitCost })
+    await applyMovement(tx, { variantId, warehouseId, type: 'stock_in', onHand: q, unitCost, batchId, note: productionDemo ? 'DEMO sample stock' : 'Opening stock', actorId: admin!.id })
+  }
   return vs
 }
 const box = (size: string, l: number, w: number, pieces: number, price: number, extra: object = {}) => ({ name: size, size, lengthMm: l, widthMm: w, piecesPerUnit: pieces, coverageSqft: Math.round((l * w * pieces) / 92.90304) / 1000, price, priceUnit: 'sqft' as const, stockUnit: 'box' as const, minStock: 10, packaging: `${pieces} tiles per box`, ...extra })
@@ -97,7 +128,7 @@ async function stone(name: string, key: string, n: number, price: number, p: Omi
   const vs = await product(name, { ...p, images: [...Array.from({ length: n }, (_, i) => `slab-${key}-${i + 1}`), ...extra], tracksSlabs: true, variants: slabVariant(price) })
   for (let i = 1; i <= n; i++) {
     const lengthMm = 2700 + i * 90, widthMm = 1580 + i * 40, area = (lengthMm * widthMm) / 92903.04
-    await createSlab({ variantId: vs[0]!.id, warehouseId: yard! }, { slabNumber: `${key.slice(0, 3).toUpperCase()}-${String(serial)}-${i}`, lengthMm, widthMm, thicknessMm: 18, colour: p.colour, finish: p.finish, imageId: await img(`slab-${key}-${i}`, `${name}, slab ${i}`), purchaseCost: (area * price * 0.62).toFixed(2), sellingPrice: (Math.round((area * price) / 10) * 10).toFixed(2), rackLocation: `A${i}` }, admin!.id)
+    await addSlab(tx, { variantId: vs[0]!.id, warehouseId: yard! }, { slabNumber: `${productionDemo ? 'DEMO-' : ''}${key.slice(0, 3).toUpperCase()}-${String(serial)}-${i}`, lengthMm, widthMm, thicknessMm: 18, colour: p.colour, finish: p.finish, imageId: await img(`slab-${key}-${i}`, `${name}, slab ${i}`), purchaseCost: (area * price * 0.62).toFixed(2), sellingPrice: (Math.round((area * price) / 10) * 10).toFixed(2), rackLocation: `A${i}` }, { type: 'stock_in', actorId: admin!.id, note: productionDemo ? 'DEMO sample slab' : undefined })
   }
 }
 const marbleSpec = (o: string) => specs({ Origin: o, Sealing: 'Before use, then yearly', 'Suitable for': 'Indoor floors, walls and counters' })
@@ -128,12 +159,13 @@ for (const [name, description, image, list] of [
   ['The Green Room', 'Sage glazes, forest tile and green marble for rooms with some depth.', 'bathMosaic', ['Zellige Sage', 'Metro Forest', 'Verde Foresta', 'Onda Basin']],
   ['Spa Bathroom', 'A freestanding bath, a rain shower and stone underfoot.', 'bathClay', ['Arden Freestanding Bath', 'Rainfall Shower Set', 'Travertine Classico', 'Heritage Bath Mixer', 'Clay Pedestal Basin']],
 ] as const) {
-  const [c] = await db.insert(schema.collections).values({ name, slug: slugify(name), description, imageId: await img(image), isFeatured: true }).returning()
-  await setCollectionProducts(c!.id, list.map((n) => ids.get(n)!))
+  const [c] = await tx.insert(schema.collections).values({ name, slug: slugify(name), description, imageId: await img(image), isFeatured: true }).returning()
+  await tx.insert(schema.collectionProducts).values(list.map((n, i) => ({ collectionId: c!.id, productId: ids.get(n)!, sortOrder: i })))
 }
-await db.insert(schema.banners).values([
-  { placement: 'hero', eyebrow: 'Marble, tile and bath', title: 'Surfaces worth living with', subtitle: 'Choose the exact slab, work out the boxes you need and see what is in stock today.', ctaLabel: 'Browse materials', ctaHref: '/products', imageId: await img('basinMarble'), sortOrder: 0 },
+await tx.insert(schema.banners).values([
+  { placement: 'hero', eyebrow: productionDemo ? 'DEMO CATALOGUE' : 'Marble, tile and bath', title: 'Surfaces worth living with', subtitle: productionDemo ? 'Explore sample products, indicative prices and demonstration stock. Confirm actual availability with the showroom.' : 'Choose the exact slab, work out the boxes you need and see what is in stock today.', ctaLabel: 'Browse materials', ctaHref: '/products', imageId: await img('basinMarble'), sortOrder: 0 },
   ...(await Promise.all([['Double vanity in pale stone', 'bathDouble'], ['Black basin, grey porcelain', 'bathBlack'], ['Marble island, dark joinery', 'kitchenNavy'], ['Oak-look plank floor', 'oakFloor'], ['Warm neutrals', 'loungeWarm']].map(async ([title, i], n) => ({ placement: 'gallery' as const, title: title!, ctaHref: '/products', imageId: await img(i!), sortOrder: n })))),
 ])
 console.log(`Seeded ${ids.size} products, ${cats.size} categories and ${assets.size} images`)
-await pool.end()
+})
+} finally { await pool.end() }
