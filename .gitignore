@@ -1,0 +1,18 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage
+test-results
+playwright-report
+test-results-web
+
+# Local AI/editor metadata
+.claude/
+.codex/
+.cursor/
+.aider*
+__MACOSX/
