@@ -1,0 +1,33 @@
+import { Heart } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { displayPrice, formatINR, PRICE_UNIT_LABEL } from '@showroom/shared'
+import { useMe, useViewOnly, useWishlist } from '@/lib/hooks'
+import type { Card } from '@/lib/types'
+import { Img } from './Img'
+import { CardPhoto } from './motion'
+import { Skeleton } from './ui'
+
+export function Price({ p, size = 'md' }: { p: Pick<Card, 'price' | 'priceUnit' | 'discountPercent'>; size?: 'md' | 'lg' }) {
+  const net = p.priceUnit ? displayPrice({ price: p.price, priceUnit: p.priceUnit, discountPercent: p.discountPercent }) : null
+  if (net === null) return <span className={size === 'lg' ? 'text-xl font-semibold' : 'text-[.9375rem] font-semibold'}>Price on request</span>
+  return <span className="tnum flex flex-wrap items-baseline gap-x-1.5"><span className={size === 'lg' ? 'text-[1.75rem] font-semibold tracking-tight' : 'font-semibold'}>{formatINR(net)}</span><span className="text-sm text-muted">{PRICE_UNIT_LABEL[p.priceUnit!]}</span>{p.discountPercent > 0 && <s className="text-sm text-muted">{formatINR(p.price!)}</s>}</span>
+}
+export function WishButton({ id, name, className = '' }: { id: string; name: string; className?: string }) {
+  const { user } = useMe(), w = useWishlist(), nav = useNavigate(), loc = useLocation(), on = w.has(id), view = useViewOnly()
+  if (view) return null
+  return <button type="button" aria-pressed={on} aria-label={`${on ? 'Remove' : 'Save'} ${name} ${on ? 'from' : 'to'} wishlist`} onClick={() => (user ? w.toggle.mutate({ id, on: !on }) : nav('/login', { state: { from: loc.pathname + loc.search } }))} className={`grid size-11 place-items-center ${className}`}><Heart className={`size-5 transition-colors ${on ? 'fill-clay text-clay' : ''}`} strokeWidth={1.75} /></button>
+}
+export function ProductCard({ p, eager, sizes = '(min-width: 1280px) 22vw, (min-width: 768px) 30vw, 46vw' }: { p: Card; eager?: boolean; sizes?: string }) {
+  const tag = p.discountPercent > 0 ? `${p.discountPercent}% off` : p.isNewArrival ? 'New' : null
+  return <article className="group relative flex min-w-0 flex-col">
+    <CardPhoto><Img image={p.image} alt={p.name} ratio={4 / 5} sizes={sizes} eager={eager} className="w-full" />
+      {tag && <span className="absolute top-2 left-2 rounded-sm bg-paper px-2 py-0.5 text-xs font-semibold">{tag}</span>}
+      {p.available <= 0 && p.priceUnit !== 'quote' && <span className="absolute inset-x-0 bottom-0 bg-ink/85 py-1.5 text-center text-xs font-medium text-white">Out of stock</span>}</CardPhoto>
+    <WishButton id={p.id} name={p.name} className="absolute top-0.5 right-0.5 z-10 [&>svg]:rounded-full [&>svg]:bg-paper [&>svg]:p-[3px] [&>svg]:size-7" />
+    <h3 className="mt-3.5 text-lg leading-snug md:text-xl"><Link to={`/product/${p.slug}`} className="underline decoration-transparent decoration-1 underline-offset-4 transition-colors duration-300 after:absolute after:inset-0 group-hover:decoration-clay">{p.name}</Link></h3>
+    <p className="mt-0.5 mb-1.5 truncate text-sm text-muted">{p.tracksSlabs ? `${p.available} ${p.available === 1 ? 'slab' : 'slabs'} to view` : p.category}</p>
+    <div className="mt-auto"><Price p={p} /></div>
+  </article>
+}
+export const GRID = 'grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-4 md:grid-cols-3 md:gap-x-6 md:gap-y-12 xl:grid-cols-4'
+export const CardSkeletons = ({ n = 8 }: { n?: number }) => <>{Array.from({ length: n }, (_, i) => <div key={i}><Skeleton className="aspect-4/5" /><Skeleton className="mt-3 h-4 w-3/4" /><Skeleton className="mt-2 h-4 w-1/2" /></div>)}</>

@@ -1,0 +1,2 @@
+import type { JSX } from 'react'
+export default function TextPressure(props: { text?: string; fontFamily?: string; textColor?: string; pressureColor?: string; strokeColor?: string; idle?: 'none' | 'wave' | 'pulse'; idleSpeed?: number; radius?: number; smoothing?: number; clickRipple?: boolean; flex?: boolean; scale?: boolean; alpha?: boolean; stroke?: boolean; width?: boolean; weight?: boolean; italic?: boolean; strokeWidth?: number; className?: string; minFontSize?: number; fit?: number }): JSX.Element

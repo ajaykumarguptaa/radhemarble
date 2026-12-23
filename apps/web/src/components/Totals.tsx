@@ -1,0 +1,4 @@
+import { formatINR } from '@showroom/shared'
+export function Totals({ t, inclusive }: { t: { subtotal: string; discount?: string; tax: string; delivery: string; total: string }; inclusive?: boolean }) {
+  return <dl className="tnum grid gap-2.5 text-[.9375rem]">{[['Goods', formatINR(t.subtotal)], ...(Number(t.discount) ? [['Discount', `− ${formatINR(t.discount!)}`]] : []), [inclusive ? 'GST (included)' : 'GST', formatINR(t.tax)], ['Delivery', Number(t.delivery) ? formatINR(t.delivery) : 'Free']].map(([k, v]) => <div key={k} className="flex justify-between"><dt className="text-muted">{k}</dt><dd>{v}</dd></div>)}<div className="mt-1 flex items-baseline justify-between border-t border-ink pt-3"><dt className="font-semibold">Total</dt><dd className="text-2xl font-semibold tracking-tight">{formatINR(t.total)}</dd></div></dl>
+}

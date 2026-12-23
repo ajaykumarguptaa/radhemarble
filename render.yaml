@@ -1,0 +1,29 @@
+# Render reads this file: New > Blueprint. Values marked "sync: false" are asked for once and never stored here.
+services:
+  - type: web
+    name: radhe-marble-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /live
+    autoDeployTrigger: commit
+    buildFilter:
+      paths: [apps/api/**, packages/shared/**, package.json, package-lock.json, tsconfig.base.json, render.yaml]
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: PORT, value: "4000" }
+      - { key: TRUST_PROXY, value: "1" }
+      # Copy this one from Render into Cloudflare Pages.
+      - { key: EDGE_SECRET, generateValue: true }
+      # Neon, the direct address (without "-pooler").
+      - { key: DATABASE_URL, sync: false }
+      # The website address, such as https://radhe-marble.pages.dev
+      - { key: PUBLIC_WEB_URL, sync: false }
+      - { key: CLOUDINARY_CLOUD_NAME, sync: false }
+      - { key: CLOUDINARY_API_KEY, sync: false }
+      - { key: CLOUDINARY_API_SECRET, sync: false }
+      # Creates the first administrator. Delete ADMIN_PASSWORD after the first sign-in.
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: ADMIN_PASSWORD, sync: false }
