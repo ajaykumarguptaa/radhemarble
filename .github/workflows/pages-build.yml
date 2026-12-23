@@ -1,0 +1,30 @@
+name: Build Pages deployment
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages-build.yml'
+      - 'apps/web/**'
+      - 'packages/shared/**'
+      - 'package-lock.json'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @showroom/web
+        env:
+          VITE_SITE_URL: https://radhemarble.pages.dev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radhemarble-pages
+          path: apps/web/dist/
+          retention-days: 3
