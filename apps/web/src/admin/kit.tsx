@@ -27,7 +27,9 @@ export function useList<T, X = object>(path: string, extra: object = {}) {
 }
 export function Toolbar({ search = 'Search', filters = [], dates }: { search?: string | false; filters?: FilterDef[]; dates?: boolean }) {
   const [sp, set] = useSearchParams(), [q, setQ] = useState(sp.get('q') ?? ''), d = useDebounced(q)
-  const put = (k: string, v: string) => set((p) => { if ((p.get(k) ?? '') !== v) { v ? p.set(k, v) : p.delete(k); p.delete('page') } return p }, { replace: true })
+  // Built on the last change, not the last render: a filter picked while the search is being applied must not undo it.
+  const now = useRef(sp); useEffect(() => { now.current = sp }, [sp])
+  const put = (k: string, v: string) => { if ((now.current.get(k) ?? '') === v) return; const p = new URLSearchParams(now.current); v ? p.set(k, v) : p.delete(k); p.delete('page'); now.current = p; set(p, { replace: true }) }
   const first = useRef(true); useEffect(() => { if (first.current) first.current = false; else put('q', d.trim()) }, [d])
   return <div className="mb-4 grid gap-2 sm:flex sm:flex-wrap">{search !== false && <label className="relative sm:w-80"><span className="sr-only">{search}</span><Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-soft" /><Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={search} className="pl-9" /></label>}{filters.map((f) => <Select key={f.key} aria-label={f.label} value={sp.get(f.key) ?? ''} onChange={(e) => put(f.key, e.target.value)} className="sm:!w-auto"><option value="">{f.any ?? `${f.label}: all`}</option>{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>)}{dates && <div className="grid grid-cols-2 gap-2 sm:flex">{([['from', 'From'], ['to', 'To']] as const).map(([k, l]) => <label key={k} className="flex min-w-0 items-center gap-2 text-sm text-muted max-sm:flex-col max-sm:items-stretch max-sm:gap-1">{l}<Input type="date" value={sp.get(k) ?? ''} onChange={(e) => put(k, e.target.value)} className="min-w-0 sm:!w-auto" /></label>)}</div>}</div>
 }

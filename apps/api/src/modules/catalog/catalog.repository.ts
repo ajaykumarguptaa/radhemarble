@@ -22,6 +22,9 @@ export type ProductFilters = {
 const inList = (col: string, v?: string[]) => (v?.length ? sql`lower(${sql.raw(col)}) in (${sql.join(v.map((x) => sql`${x.toLowerCase()}`), sql`, `)})` : undefined)
 const escapeLike = (w: string) => `%${w.replace(/[\\%_]/g, '\\$&')}%`
 
+/** Common Hindi words for what the shop sells, so a search typed in Hindi finds it. */
+const HINDI: Record<string, string> = { 'टाइल': 'tile', 'टाइल्स': 'tile', 'टाईल': 'tile', 'टाईल्स': 'tile', 'मार्बल': 'marble', 'संगमरमर': 'marble', 'ग्रेनाइट': 'granite', 'ग्रेनाईट': 'granite', 'पत्थर': 'stone', 'बेसिन': 'basin', 'नल': 'faucet', 'शावर': 'shower', 'सफेद': 'white', 'सफ़ेद': 'white', 'काला': 'black', 'हरा': 'green', 'बाथरूम': 'bathroom', 'किचन': 'kitchen', 'रसोई': 'kitchen', 'फर्श': 'floor', 'दीवार': 'wall' }
+
 function conditions(f: ProductFilters): SQL {
   const parts: (SQL | undefined)[] = [
     sql`p.deleted_at is null`,
@@ -35,7 +38,7 @@ function conditions(f: ProductFilters): SQL {
     f.inStock ? sql`s.available > 0` : undefined, f.featured ? sql`p.is_featured` : undefined, f.isNew ? sql`p.is_new_arrival` : undefined,
     f.ids ? (f.ids.length ? sql`p.id in (${sql.join(f.ids.map((i) => sql`${i}::uuid`), sql`, `)})` : sql`false`) : undefined,
     // Every word must match somewhere, in any order: "white marble polished".
-    ...(f.q ?? '').split(/\s+/).filter(Boolean).slice(0, 8).map((w) => sql`concat_ws(' ', p.name, p.sku, p.material, p.colour, p.finish, b.name, c.name) ilike ${escapeLike(w)}`),
+    ...(f.q ?? '').split(/\s+/).filter(Boolean).slice(0, 8).map((w) => sql`concat_ws(' ', p.name, p.sku, p.material, p.colour, p.finish, p.short_description, b.name, c.name, (select name from categories where id = c.parent_id)) ilike ${escapeLike(HINDI[w.normalize('NFC')] ?? w)}`),
   ]
   return sql.join(parts.filter((x): x is SQL => Boolean(x)), sql` and `)
 }
@@ -67,8 +70,9 @@ export async function findProducts(f: ProductFilters) {
   const rows = f.status ? items.rows : items.rows.map(({ minStock: _, ...card }) => card)
   return { items: rows as ProductCard[], total: count.rows[0]!.n }
 }
-export async function findFacets(category?: string) {
-  const where = conditions({ page: 1, pageSize: 1, category })
+/** Counts within the page being filtered: its category, collection or search. */
+export async function findFacets(f: Pick<ProductFilters, 'category' | 'collection' | 'q' | 'featured' | 'isNew'>) {
+  const where = conditions({ page: 1, pageSize: 1, ...f })
   const { rows } = await db.execute<{ facet: string; value: string; label: string; count: number }>(sql`
     with base as (select p.finish, p.colour, p.material, b.slug as brand_slug, b.name as brand_name ${from} where ${where})
     select 'brand' as facet, brand_slug as value, brand_name as label, count(*)::int as count from base where brand_slug is not null group by 2, 3

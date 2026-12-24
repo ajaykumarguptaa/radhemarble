@@ -64,6 +64,7 @@ Public website only; the admin keeps plain text and native scrolling.
 - Cards: photos unveil row by row as they are reached. With a mouse the photo leans towards the pointer with a soft light; on touch it presses in slightly.
 - Lenis eases the mouse wheel. Touch, keyboard and dialogs scroll natively.
 - Visitors who ask for reduced motion get no animation and never download the engine.
+- Link underlines (`.ln` in `apps/web/src/styles.css`) are adapted from [Skiper UI](https://skiper-ui.com), skiper40, free version, attribution required.
 - Corner sizes are the `--radius-*` values in `apps/web/src/styles.css`. Change them there to change the whole site.
 
 ## Godowns, stock, sales and purchases
@@ -81,7 +82,12 @@ Everything here is for staff and works while the public shop is view-only.
 | Order now, receive later | Buy > Purchases > Order from supplier | Enters when goods are received |
 
 - Bill numbers run without gaps from April to March (`INV-26-27-0001`). A cancelled bill keeps its number.
-- The bill is a plain bill. It has no HSN codes or CGST/SGST/IGST split, so check with your accountant before using it as a GST tax invoice.
+- With a GSTIN in Settings, the bill is a GST tax invoice: HSN codes, taxable value, CGST and SGST or IGST, place of supply and the total in words. Without one it is a plain bill. Goods all at 0% go on a bill of supply.
+- The place of supply follows the customer's GSTIN, then the shop's state, and can be changed on the sale. Another state means IGST.
+- HSN codes come from the product. The code on the day is kept with the bill; if it was missing, adding it to the product fills it in.
+- Goods returned get a credit note PDF. It counts in the month it was made.
+- Reports has **GST: invoices and credit notes** and **GST: by HSN code** for the accountant, with CSV download. They cover counter sales, not online orders.
+- Not covered: composition scheme bills, GST on delivery charges, e-invoice (IRN) and e-way bills. Ask your accountant whether you need them, and have them check the first invoice.
 - Payments and refunds are records only. No money is moved.
 - A sale dated in the past still takes stock now, because stock history cannot be rewritten.
 - Cost and profit are shown only to roles that can view reports.
