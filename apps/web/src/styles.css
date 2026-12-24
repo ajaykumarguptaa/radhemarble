@@ -79,8 +79,8 @@
 .card-photo { transition: scale .35s var(--ease-out); }
 .card-photo img { transition: scale .9s var(--ease-out); }
 .card-light { position: absolute; left: 50%; top: 50%; width: 55%; aspect-ratio: 1; translate: -50% -50%; border-radius: 999px; background: #fff; filter: blur(38px); opacity: 0; mix-blend-mode: soft-light; pointer-events: none; transition: opacity .45s; }
-.group:focus-within .card-photo img { scale: 1.05; }
-@media (hover: hover) and (pointer: fine) { .group:hover .card-photo { box-shadow: 0 26px 40px -26px rgb(32 32 30 / .5); } .group:hover .card-photo img { scale: 1.06; } .group:hover .card-light { opacity: .85; } }
+.group:focus-within .card-photo img { scale: 1.025; }
+@media (hover: hover) and (pointer: fine) { .group:hover .card-photo { box-shadow: 0 16px 28px -24px rgb(32 32 30 / .35); } .group:hover .card-photo img { scale: 1.035; } .group:hover .card-light { opacity: .35; } }
 @media (hover: none) { .group:active .card-photo { scale: .97; } }
 @media (prefers-reduced-motion: reduce) { .group .card-photo, .group .card-photo img { scale: none !important; } .card-light { display: none; } }
 /* Room for descenders, which the line mask would otherwise cut. */
