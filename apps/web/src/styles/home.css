@@ -58,3 +58,20 @@
 @keyframes pane-out { to { transform: scale(.86); opacity: 0; } }
 @keyframes slab-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes dim-x { from { transform: scaleX(0); } } @keyframes dim-y { from { transform: scaleY(0); } }
+
+/* Keep the editorial image but surface catalogue actions sooner. */
+.home-hero .hero-heading {
+  font-size: clamp(2.5rem, 1.6rem + 3.65vw, 5.125rem);
+  line-height: 1.04;
+  text-wrap: balance;
+}
+@media (width >= 64rem) {
+  .home-hero { min-height: clamp(34rem, 72svh, 45rem); }
+}
+@media (width < 22.5rem) {
+  .home-hero .hero-heading { font-size: 2.35rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-hero [data-motion] { opacity: 1; }
+  .product-card .card-photo, .product-card .card-photo img { transition: none; }
+}

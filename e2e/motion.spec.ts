@@ -47,7 +47,7 @@ test('a card leans towards the mouse, returns to rest and still opens', async ({
   const { c, p, errors } = await open(browser, 1440); await p.goto('/category/tiles'); const card = p.locator('main article').nth(1), photo = card.locator('.card-photo'); await photo.waitFor(); await p.waitForTimeout(2600)
   const lean = () => photo.evaluate((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return Math.abs(m.m13) + Math.abs(m.m23) }), b = (await photo.boundingBox())!
   expect(await lean()).toBeLessThan(.001); await p.mouse.move(b.x + b.width * .5, b.y + b.height * .5); await p.waitForTimeout(500); await p.mouse.move(b.x + b.width * .9, b.y + b.height * .1, { steps: 6 }); await p.waitForTimeout(900)
-  expect(await lean()).toBeGreaterThan(.08); await expect(photo.locator('.card-light')).toHaveCSS('opacity', '0.85'); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  const subtleLean = await lean(); expect(subtleLean).toBeGreaterThan(.015); expect(subtleLean).toBeLessThan(.08); await expect(photo.locator('.card-light')).toHaveCSS('opacity', '0.35'); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/card_hover.png` })
   await p.mouse.move(5, 300); await p.waitForTimeout(1100); expect(await lean()).toBeLessThan(.002)
   await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await expect(p).toHaveURL(/\/product\//); await c.close(); expect(errors).toEqual([])

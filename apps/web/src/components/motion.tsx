@@ -190,7 +190,7 @@ export function CardPhoto({ className = '', children }: { className?: string; ch
         const img = el.querySelector('img'), light = el.querySelector('.card-light'), o = { duration: .7, ease: 'power3.out' }
         gsap.set(el, { transformPerspective: 900 }); gsap.set(light, { left: 0, top: 0, xPercent: -50, yPercent: -50, x: 0, y: 0 })
         const rx = gsap.quickTo(el, 'rotationX', o), ry = gsap.quickTo(el, 'rotationY', o), ix = img && gsap.quickTo(img, 'xPercent', o), iy = img && gsap.quickTo(img, 'yPercent', o), lx = gsap.quickTo(light, 'x', { ...o, duration: .45 }), ly = gsap.quickTo(light, 'y', { ...o, duration: .45 })
-        move = (x, y, snap) => { rx((.5 - y) * 9); ry((x - .5) * 11); ix?.((.5 - x) * 2.4); iy?.((.5 - y) * 2.4); const w = el.clientWidth * x, h = el.clientHeight * y; if (snap) { lx(w, w); ly(h, h) } else { lx(w); ly(h) } }
+        move = (x, y, snap) => { rx((.5 - y) * 3); ry((x - .5) * 4); ix?.((.5 - x) * 1.4); iy?.((.5 - y) * 1.4); const w = el.clientWidth * x, h = el.clientHeight * y; if (snap) { lx(w, w); ly(h, h) } else { lx(w); ly(h) } }
         drop = () => { gsap.killTweensOf([el, img, light]); gsap.set([el, img].filter(Boolean), { clearProps: 'transform' }) }
         rest = () => { rx(0); ry(0); ix?.(0); iy?.(0) }
         if (over) at(e, true)
