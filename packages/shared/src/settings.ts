@@ -40,7 +40,7 @@ export const settingsSchema = z.object({
   /** On: visitors can only look. Cart, orders, quotations and customer accounts are refused by the API, not just hidden. */
   shop: z.object({ viewOnly: z.boolean().default(true) }).prefault({}),
   business: z.object({
-    name: text('Radhe Marble', 80), /** The name in Hindi, as on Google. */ altName: text('राधे मार्बल', 80), tagline: text('Marble, granite, tiles and bath fittings in Belthara Road', 160), phone: text('+91 86011 55320'), whatsapp: text('+91 86011 55320'), email: text(),
+    name: text('Radhe Marble', 80), /** The name in Hindi, as on Google. */ altName: text('राधे मार्बल', 80), tagline: text('Marble, granite, tiles and bath fittings in Belthara Road', 160), /** Shown beside the phone number. */ contactPerson: text('Amit', 80), phone: text('+91 96480 12740'), whatsapp: text('+91 96480 12740'), email: text(),
     address: text('Tahsil Road, Belthara Road, Belthara, Uttar Pradesh 221715'), city: text('Belthara Road', 80), state: text('Uttar Pradesh', 80), pincode: text('221715', 10),
     hours: text(), gstin: text('09CWPPG8120C1ZK'), mapUrl: text('https://www.google.com/maps?cid=2351035105276257909').refine((v) => !v || v.startsWith('https://'), 'Use an https link'),
   }).prefault({}),

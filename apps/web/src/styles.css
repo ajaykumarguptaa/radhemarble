@@ -2,6 +2,10 @@
 @import '@fontsource/marcellus/latin-400.css';
 @import '@fontsource/marcellus/latin-ext-400.css';
 @import '@fontsource-variable/hanken-grotesk';
+@import './styles/nav.css';
+@import './styles/home.css';
+@import './styles/listing.css';
+@import './styles/product.css';
 
 @theme {
   --color-*: initial;
@@ -15,10 +19,10 @@
   --radius-*: initial; --radius-sm: 8px; --radius-md: 12px; --radius-lg: 20px; --radius-xl: clamp(24px, 3vw, 40px); --radius-full: 999px;
   --shadow-*: initial; --shadow-pop: 0 12px 32px -12px rgb(32 32 30 / .22);
   --breakpoint-*: initial; --breakpoint-xs: 22.5rem; --breakpoint-sm: 30rem; --breakpoint-md: 48rem; --breakpoint-lg: 64rem; --breakpoint-xl: 80rem; --breakpoint-2xl: 96rem;
-  --ease-out: cubic-bezier(.2, .7, .2, 1);
+  --ease-out: cubic-bezier(.2, .7, .2, 1); --ease-line: cubic-bezier(.4, 0, .2, 1);
 }
 @layer base {
-  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 6rem; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 6rem; scroll-padding-bottom: 6rem; }
   body { @apply bg-paper font-sans text-ink antialiased; font-size: 1rem; line-height: 1.55; }
   h1, h2, h3, h4 { @apply font-display; font-weight: 400; letter-spacing: -.012em; line-height: 1.12; text-wrap: balance; }
   /* Marcellus has one weight. Never let the browser fake a bold. */
@@ -30,12 +34,24 @@
   button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled), summary, select { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-clay-deep); outline-offset: 2px; }
+  /* Clay is too dark to see on black, so rings there are white. */
+  .on-dark :focus-visible { outline-color: #fff; }
   dialog { max-width: none; max-height: none; color: inherit; }
   dialog::backdrop { background: rgb(32 32 30 / .5); }
   body:has(dialog[open]) { overflow: hidden; }
   input[type='checkbox'], input[type='radio'] { accent-color: var(--color-ink); }
 }
+@layer base { :root { --t-press: 120ms; --t-line: 300ms; --t-fill: 220ms; --t-panel: 280ms; --t-set: 600ms; } }
+/* Outside the layers on purpose: inside one, the button's own text-ink wins and the words vanish on the dark fill. */
+.btn-swap:where(:not(.admin *)):focus-visible { color: #fff; }
+@media (hover: hover) and (pointer: fine) { .btn-swap:where(:not(.admin *)):hover:not(:disabled) { color: #fff; } }
 @layer components {
+  /* Shop buttons: a press, and a fill that rises. The admin keeps its plain colour change. */
+  .btn:where(:not(.admin *)) { position: relative; isolation: isolate; overflow: hidden; transition: scale var(--t-press) var(--ease-out), color var(--t-fill); }
+  .btn:where(:not(.admin *)):active:not(:disabled) { scale: .97; }
+  .btn-fill:where(:not(.admin *))::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--btn-fill); clip-path: inset(100% 0 0 0); transition: clip-path var(--t-fill) var(--ease-line); }
+  .btn-fill:where(:not(.admin *)):focus-visible::before { clip-path: inset(0); }
+  @media (hover: hover) and (pointer: fine) { .btn-fill:where(:not(.admin *)):hover:not(:disabled)::before { clip-path: inset(0); } }
   .wrap { width: 100%; max-width: 88rem; margin-inline: auto; padding-inline: max(1rem, env(safe-area-inset-left)); }
   @media (width >= 48rem) { .wrap { padding-inline: 2rem; } }
   @media (width >= 80rem) { .wrap { padding-inline: 3rem; } }
@@ -60,7 +76,7 @@
 [data-name]:has(> *) { text-overflow: clip; }
 @media print { [data-motion] { opacity: 1; } }
 /* Cards. GSAP owns transform, CSS owns scale and shadow, so the two never fight. */
-.card-photo { transition: box-shadow .5s var(--ease-out), scale .35s var(--ease-out); }
+.card-photo { transition: scale .35s var(--ease-out); }
 .card-photo img { transition: scale .9s var(--ease-out); }
 .card-light { position: absolute; left: 50%; top: 50%; width: 55%; aspect-ratio: 1; translate: -50% -50%; border-radius: 999px; background: #fff; filter: blur(38px); opacity: 0; mix-blend-mode: soft-light; pointer-events: none; transition: opacity .45s; }
 .group:focus-within .card-photo img { scale: 1.05; }
@@ -71,4 +87,28 @@
 .split-line-mask { padding-bottom: .16em; margin-bottom: -.16em; }
 @layer utilities { .tnum { font-variant-numeric: tabular-nums; } .pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom)); } }
 @keyframes sheet-up { from { transform: translateY(100%); } } @keyframes slide-left { from { transform: translateX(-100%); } } @keyframes slide-right { from { transform: translateX(100%); } } @keyframes fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+/*! Link lines adapted from Skiper UI, skiper40 (https://skiper-ui.com), free version, attribution required. */
+.ln { position: relative; display: inline-block; }
+.ln::after { content: ''; position: absolute; inset-inline: 0; bottom: -.12em; height: max(1px, .06em); background: currentColor; pointer-events: none; transform: scaleX(0); transform-origin: right; transition: transform var(--t-line) var(--ease-line); }
+:is(a, button):focus-visible .ln::after, [aria-current='page'] > .ln::after { transform: scaleX(1); transform-origin: left; }
+@media (hover: hover) and (pointer: fine) { :is(a, button, .group):hover .ln::after { transform: scaleX(1); transform-origin: left; } }
+.ln-centre::after, :is(a, button, .group):is(:hover, :focus-visible) .ln-centre::after { transform-origin: center !important; }
+[aria-pressed='true'] > .ln-centre::after { transform: scaleX(1); }
+.ln-rest::after { transform: scaleX(1); opacity: .35; transition-property: transform, opacity; }
+:is(a, button, .group):is(:hover, :focus-visible) .ln-rest::after { opacity: 1; }
+.ln-fill { position: relative; }
+.ln-fill::before { content: ''; position: absolute; inset: 0; background: #fff; mix-blend-mode: difference; pointer-events: none; transform: scaleX(0); transform-origin: left; transition: transform var(--t-line) var(--ease-line); }
+.ln-fill:focus-visible::before { transform: scaleX(1); }
+@media (hover: hover) and (pointer: fine) { .ln-fill:hover::before { transform: scaleX(1); } }
+/* Small feedback. Each starts almost visible and never waits for a script. */
+.bone { background: var(--color-line); border-radius: var(--radius-sm); }
+@media (prefers-reduced-motion: no-preference) {
+  .bone { animation: bone 1.4s ease-in-out calc(.3s + var(--i, 0) * .1s) infinite alternate; }
+  .rise { animation: rise .32s var(--ease-out); } .pop { animation: pop .24s var(--ease-out); } .ping-once { animation: ping-once .9s var(--ease-out) .4s 1 both; }
+  .row-in { animation: row-in var(--t-panel) var(--ease-out) calc(min(var(--i, 0), 9) * 30ms) backwards; } .unroll { animation: unroll .22s var(--ease-out); }
+  details[open] > .answer { animation: unroll .28s var(--ease-out); }
+}
+@keyframes bone { to { opacity: .5; } } @keyframes rise { from { transform: translateY(35%); opacity: .3; } } @keyframes pop { from { transform: scale(.8); opacity: .4; } }
+@keyframes ping-once { from { transform: scale(1); opacity: .6; } to { transform: scale(3); opacity: 0; } } @keyframes row-in { from { transform: translateX(-12px); opacity: 0; } }
+@keyframes unroll { from { transform: translateY(-6px); clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-delay: 0s !important; animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

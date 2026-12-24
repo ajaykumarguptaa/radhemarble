@@ -1,17 +1,18 @@
 /** Sales made in person. Stock leaves the godown when the sale is saved, through the same ledger as online orders. */
 import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm'
-import { computeLines, computeTotals, fromPaise, toPaise, type PaidBy } from '@showroom/shared'
+import { computeLines, computeTotals, fromPaise, gstState, toPaise, type PaidBy } from '@showroom/shared'
 import { db, schema, type Tx } from '../../db/client.ts'
 import { AppError, badRequest, conflict, notFound } from '../../utils/errors.ts'
 import { like, nextNumber, paged, today, type PageQuery } from '../../utils/misc.ts'
 import { accountFor, collect, owedBy, postEntry, SALE_DUE as dueSql, trimWaiver } from '../dues/dues.service.ts'
 import { trackedVariant, whole } from '../inventory/inventory.service.ts'
 import { applyMovement } from '../inventory/ledger.ts'
+import { gstOf } from './gst.service.ts'
 import { getSettings } from '../settings/settings.service.ts'
 
-const { sales, saleItems, salePayments, saleReturns, saleReturnItems, inventorySlabs, products, warehouses, users, documentCounters } = schema
+const { productVariants, sales, saleItems, salePayments, saleReturns, saleReturnItems, inventorySlabs, products, warehouses, users, documentCounters } = schema
 export type SaleInput = {
-  idempotencyKey: string; soldOn: string; customerName: string; customerPhone?: string | null; customerGstin?: string | null; customerAddress?: string | null; notes?: string | null
+  idempotencyKey: string; soldOn: string; customerName: string; customerPhone?: string | null; customerGstin?: string | null; customerAddress?: string | null; /** State code. Left out, it follows the customer's GSTIN, then the shop. */ placeOfSupply?: string | null; notes?: string | null
   /** When the balance should be paid. */ dueOn?: string | null
   discount: string; delivery: string; items: { variantId: string; slabId?: string | null; warehouseId: string; quantity: number; unitPrice: string; taxRate: number }[]
   payment?: { amount: string; method: PaidBy; reference?: string | null } | null
@@ -32,7 +33,8 @@ const duePaise = (s: typeof sales.$inferSelect) => (s.status === 'cancelled' ? 0
 export async function createSale(i: SaleInput, actorId: string) {
   if (i.soldOn > today()) throw badRequest('The sale date cannot be in the future')
   if (i.dueOn && i.dueOn < i.soldOn) throw badRequest('The payment date cannot be before the sale')
-  const { checkout } = await getSettings(), inclusive = checkout.pricesIncludeTax
+  const { checkout, business } = await getSettings(), inclusive = checkout.pricesIncludeTax, home = gstState(business.gstin)
+  const place = home && (i.placeOfSupply ?? gstState(i.customerGstin) ?? home), splitTax = !!home && place === home
   return db.transaction(async (tx) => {
     // Two clicks with the same key queue here, and the second gets the first sale back.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${i.idempotencyKey}, 0))`)
@@ -42,17 +44,17 @@ export async function createSale(i: SaleInput, actorId: string) {
     if (new Set(i.items.map(key)).size !== i.items.length) throw badRequest('Each item can be listed once per godown')
     const items = [...i.items].sort((a, b) => key(a).localeCompare(key(b)))
     const calc = items.map((x) => ({ unitPaise: toPaise(x.unitPrice), quantity: x.quantity, taxRate: x.taxRate })), discountPaise = toPaise(i.discount)
-    const t = computeTotals(calc, { discountPaise, deliveryPaise: toPaise(i.delivery), pricesIncludeTax: inclusive }), lines = computeLines(calc, { discountPaise, pricesIncludeTax: inclusive })
+    const t = computeTotals(calc, { discountPaise, deliveryPaise: toPaise(i.delivery), pricesIncludeTax: inclusive, splitTax }), lines = computeLines(calc, { discountPaise, pricesIncludeTax: inclusive, splitTax })
     if (discountPaise > t.subtotal) throw badRequest('The discount is more than the goods are worth')
     const paid = toPaise(i.payment?.amount ?? 0)
     if (paid > t.total) throw badRequest('The payment is more than the bill')
     const [sale] = await tx.insert(sales).values({
-      accountId: await accountFor(tx, { name: i.customerName, phone: i.customerPhone, address: i.customerAddress }), number: await billNumber(tx, i.soldOn), soldOn: i.soldOn, dueOn: i.dueOn, customerName: i.customerName, customerPhone: i.customerPhone, customerGstin: i.customerGstin, customerAddress: i.customerAddress, notes: i.notes,
+      accountId: await accountFor(tx, { name: i.customerName, phone: i.customerPhone, address: i.customerAddress }), number: await billNumber(tx, i.soldOn), soldOn: i.soldOn, dueOn: i.dueOn, customerName: i.customerName, customerPhone: i.customerPhone, customerGstin: i.customerGstin, customerAddress: i.customerAddress, sellerGstin: home && business.gstin.trim().toUpperCase(), placeOfSupply: place, notes: i.notes,
       subtotal: fromPaise(t.subtotal), discount: fromPaise(t.discount), tax: fromPaise(t.tax), delivery: fromPaise(t.delivery), total: fromPaise(t.total), paidTotal: fromPaise(paid), pricesIncludeTax: inclusive, idempotencyKey: i.idempotencyKey, createdBy: actorId,
     }).returning()
     const active = new Set((await tx.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.isActive, true))).map((w) => w.id))
     for (const [n, x] of items.entries()) {
-      const { v, slabs } = await trackedVariant(tx, x.variantId), [p] = await tx.select({ name: products.name }).from(products).where(eq(products.id, v.productId)), label = `${p!.name} (${v.name})`
+      const { v, slabs } = await trackedVariant(tx, x.variantId), [p] = await tx.select({ name: products.name, hsnCode: products.hsnCode }).from(products).where(eq(products.id, v.productId)), label = `${p!.name} (${v.name})`
       if (!active.has(x.warehouseId)) throw conflict('That godown is not set up for selling')
       whole(v.stockUnit, x.quantity)
       let cost: string | null = null
@@ -65,7 +67,7 @@ export async function createSale(i: SaleInput, actorId: string) {
       const row = await applyMovement(tx, { variantId: x.variantId, warehouseId: x.warehouseId, slabId: x.slabId, type: 'sale', onHand: -x.quantity, referenceType: 'sale', referenceId: sale!.id, note: sale!.number, actorId })
         .catch((e) => { throw e instanceof AppError && e.code === 'insufficient_stock' ? conflict(`Not enough ${label} in that godown`, 'insufficient_stock') : e })
       const l = lines[n]!
-      await tx.insert(saleItems).values({ saleId: sale!.id, variantId: x.variantId, slabId: x.slabId, warehouseId: x.warehouseId, productName: p!.name, variantName: v.name, sku: v.sku, stockUnit: v.stockUnit, quantity: x.quantity, unitPrice: x.unitPrice, taxRate: x.taxRate, lineTotal: fromPaise(l.amount), tax: fromPaise(l.tax), netTotal: fromPaise(l.net), unitCost: cost ?? row.avgCost })
+      await tx.insert(saleItems).values({ saleId: sale!.id, variantId: x.variantId, slabId: x.slabId, warehouseId: x.warehouseId, productName: p!.name, variantName: v.name, sku: v.sku, hsnCode: p!.hsnCode, stockUnit: v.stockUnit, quantity: x.quantity, unitPrice: x.unitPrice, taxRate: x.taxRate, lineTotal: fromPaise(l.amount), tax: fromPaise(l.tax), netTotal: fromPaise(l.net), unitCost: cost ?? row.avgCost })
     }
     if (paid > 0) await tx.insert(salePayments).values({ saleId: sale!.id, kind: 'payment', amount: fromPaise(paid), method: i.payment!.method, reference: i.payment!.reference, createdBy: actorId })
     return { id: sale!.id, number: sale!.number, total: sale!.total }
@@ -112,12 +114,15 @@ export async function returnGoods(id: string, i: { reason: string; items: { sale
       const x = i.items.find((n) => n.saleItemId === it.id)
       if (!x) continue
       whole(it.stockUnit, x.quantity)
-      const left = r3(it.quantity - it.returnedQty), net = toPaise(it.netTotal), upTo = (q: number) => Math.round((net * q) / it.quantity)
+      const left = r3(it.quantity - it.returnedQty), net = toPaise(it.netTotal), tax = toPaise(it.tax), upTo = (q: number) => Math.round((net * q) / it.quantity)
+      // An even tax is two equal halves, CGST and SGST, and stays that way on the credit note.
+      const taxUpTo = (q: number) => (tax % 2 ? Math.round((tax * q) / it.quantity) : 2 * Math.round((tax * q) / it.quantity / 2)), now = r3(it.returnedQty + x.quantity)
       if (x.quantity > left) throw conflict(`Only ${left} of ${it.productName} can still be returned`)
       // Rounded from the running total, so several part returns add up to exactly the line.
-      amount += upTo(r3(it.returnedQty + x.quantity)) - upTo(it.returnedQty)
+      const back = upTo(now) - upTo(it.returnedQty)
+      amount += back
       await takeBack(tx, it, x.quantity, x.warehouseId, x.condition, { referenceType: 'sale_return', referenceId: ret!.id, note: `${ret!.number}, ${s.number}`, actorId })
-      await tx.insert(saleReturnItems).values({ saleReturnId: ret!.id, saleItemId: it.id, warehouseId: x.warehouseId, quantity: x.quantity, condition: x.condition })
+      await tx.insert(saleReturnItems).values({ saleReturnId: ret!.id, saleItemId: it.id, warehouseId: x.warehouseId, quantity: x.quantity, condition: x.condition, netTotal: fromPaise(back), tax: fromPaise(taxUpTo(now) - taxUpTo(it.returnedQty)) })
     }
     await tx.update(saleReturns).set({ amount: fromPaise(amount) }).where(eq(saleReturns.id, ret!.id))
     await tx.update(sales).set({ returnedTotal: fromPaise(toPaise(s.returnedTotal) + amount) }).where(eq(sales.id, id))
@@ -157,16 +162,21 @@ export async function getSale(id: string, showCost = false) {
   const [s] = await db.select({ s: sales, due: sql<string>`${dueSql}`, by: users.name }).from(sales).leftJoin(users, eq(users.id, sales.createdBy)).where(eq(sales.id, id))
   if (!s) throw notFound('Sale')
   const [items, payments, returns, returned] = await Promise.all([
-    db.select({ i: saleItems, warehouse: warehouses.name, slabNumber: inventorySlabs.slabNumber }).from(saleItems).innerJoin(warehouses, eq(warehouses.id, saleItems.warehouseId)).leftJoin(inventorySlabs, eq(inventorySlabs.id, saleItems.slabId)).where(eq(saleItems.saleId, id)).orderBy(saleItems.productName, saleItems.sku),
+    db.select({ i: saleItems, productId: products.id, productHsn: products.hsnCode, warehouse: warehouses.name, slabNumber: inventorySlabs.slabNumber }).from(saleItems).innerJoin(productVariants, eq(productVariants.id, saleItems.variantId)).innerJoin(products, eq(products.id, productVariants.productId)).innerJoin(warehouses, eq(warehouses.id, saleItems.warehouseId)).leftJoin(inventorySlabs, eq(inventorySlabs.id, saleItems.slabId)).where(eq(saleItems.saleId, id)).orderBy(saleItems.productName, saleItems.sku),
     db.select().from(salePayments).where(eq(salePayments.saleId, id)).orderBy(asc(salePayments.createdAt)),
     db.select().from(saleReturns).where(eq(saleReturns.saleId, id)).orderBy(desc(saleReturns.createdAt)),
     db.select({ r: saleReturnItems, warehouse: warehouses.name }).from(saleReturnItems).innerJoin(saleReturns, eq(saleReturns.id, saleReturnItems.saleReturnId)).innerJoin(warehouses, eq(warehouses.id, saleReturnItems.warehouseId)).where(eq(saleReturns.saleId, id))])
   const { idempotencyKey: _, ...sale } = s.s
   const kept = (i: Item) => (i.quantity - i.returnedQty) / i.quantity
+  // A code added to the product later fills the gap on earlier bills. One already printed never changes.
+  const hsn = (x: (typeof items)[number]) => x.i.hsnCode ?? x.productHsn
   return {
-    ...sale, due: s.due, recordedBy: s.by,
-    items: items.map(({ i: { unitCost, ...i }, ...x }) => ({ ...i, ...x, ...(showCost && { unitCost }) })), payments,
-    returns: returns.map((r) => ({ ...r, items: returned.filter((x) => x.r.saleReturnId === r.id).map((x) => ({ ...x.r, warehouse: x.warehouse })) })),
+    ...sale, due: s.due, recordedBy: s.by, gst: gstOf(sale, items.map((x) => ({ ...x.i, hsnCode: hsn(x) }))),
+    items: items.map((x) => { const { unitCost, ...i } = x.i; return { ...i, productId: x.productId, hsnCode: hsn(x), warehouse: x.warehouse, slabNumber: x.slabNumber, ...(showCost && { unitCost }) } }), payments,
+    returns: returns.map((r) => {
+      const back = returned.filter((x) => x.r.saleReturnId === r.id).map((x) => ({ ...x.r, warehouse: x.warehouse }))
+      return { ...r, items: back, gst: gstOf(sale, back.map((b) => { const x = items.find((n) => n.i.id === b.saleItemId)!; return { hsnCode: hsn(x), taxRate: x.i.taxRate, netTotal: b.netTotal, tax: b.tax } })) }
+    }),
     ...(showCost && sale.status === 'completed' && { profit: items.reduce((a, { i }) => a + (Number(i.netTotal) - Number(i.tax)) * kept(i) - Number(i.unitCost) * (i.quantity - i.returnedQty), 0).toFixed(2) }),
   }
 }

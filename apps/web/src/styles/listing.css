@@ -1,0 +1,13 @@
+/* listing: styles used only here. Shared ones are in ../styles.css. */
+/* A lazy photo fades in once loaded (components/Img.tsx). `scale` is repeated because a card's photo also grows on hover. */
+.img-soft { transition: opacity .3s var(--ease-out); }
+.card-photo img.img-soft { transition: scale .9s var(--ease-out), opacity .3s var(--ease-out); }
+.img-soft[data-soft] { opacity: 0; transition: none; }
+@media print { .img-soft[data-soft] { opacity: 1; } }
+/* The drawn line of `.ln` suits one line of text. A card's name often takes two, so a see-through copy carries a real underline and is uncovered from the left.
+   The empty text after the slash keeps the copy from being read out; browsers without it show no line. */
+/* With large text one long word can be wider than its column, so it may break. */
+.card-name { position: relative; display: block; overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 12 5 4; }
+.card-name::before { content: attr(data-name) / ''; position: absolute; inset: 0; color: transparent; text-decoration: underline 1px var(--color-clay); text-underline-offset: 4px; pointer-events: none; clip-path: inset(0 100% -.3em 0); transition: clip-path .4s var(--ease-line); }
+a:focus-visible > .card-name::before { clip-path: inset(0 0 -.3em 0); }
+@media (hover: hover) and (pointer: fine) { .group:hover .card-name::before { clip-path: inset(0 0 -.3em 0); } }

@@ -5,13 +5,14 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider, useRouteError } from 'react-router'
 import { Loading } from './components/ui'
 import { queryClient } from './lib/api'
+import { openSplash, splashReady } from './lib/splash'
 import StoreLayout from './store/Layout'
 import Home from './store/pages/Home'
 import './styles.css'
 
 function Crash() {
   const e = useRouteError(), stale = e instanceof Error && /dynamically imported module|Importing a module/.test(e.message)
-  return <div className="grid min-h-dvh place-items-center p-6 text-center"><div><h1 className="title">{stale ? 'A new version is ready' : 'This page hit a problem'}</h1><p className="mt-3 text-muted">Reload the page to continue.</p><button type="button" onClick={() => location.reload()} className="mt-6 min-h-12 rounded-md bg-ink px-6 font-semibold text-white">Reload</button></div></div>
+  return <div className="grid min-h-dvh place-items-center p-6 text-center"><div><h1 className="title">{stale ? 'This page did not load' : 'This page hit a problem'}</h1><p className="mt-3 text-muted">{stale ? 'Check your internet connection, then reload.' : 'Reload the page to continue.'}</p><button type="button" onClick={() => location.reload()} className="mt-6 min-h-12 rounded-md bg-ink px-6 font-semibold text-white">Reload</button></div></div>
 }
 /** Route-level code splitting. */
 const page = <M extends Record<string, any>>(load: () => Promise<M>, key: keyof M & string = 'default', props?: object) => ({ lazy: async () => { const C = (await load())[key] as ComponentType<any>; return { Component: () => <C {...props} /> } } })
@@ -29,4 +30,9 @@ const router = createBrowserRouter([
     { path: '*', ...page(info, 'NotFound') },
   ] },
 ])
-createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>)
+const routed = new Promise<void>((done) => { if (router.state.initialized) done(); else { const off = router.subscribe((s) => { if (s.initialized) { off(); done() } }) } })
+// Not a top-level await: the page chunks import this file, and would wait for it while it waits for them.
+void splashReady(routed).then(() => {
+  openSplash()
+  createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>)
+})

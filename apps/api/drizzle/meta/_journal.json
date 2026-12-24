@@ -64,6 +64,13 @@
       "when": 1797961710738,
       "tag": "0008_mistri_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798090743699,
+      "tag": "0009_gst_invoice",
+      "breakpoints": true
     }
   ]
 }

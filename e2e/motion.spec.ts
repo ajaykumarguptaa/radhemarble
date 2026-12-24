@@ -81,3 +81,54 @@ for (const width of [320, 390, 768, 1440]) test(`the large names fit and respond
 test('the large names keep still for people who ask for less motion', async ({ browser }) => {
   const { c, p } = await open(browser, 1440, 'reduce'); await p.goto('/'); const foot = p.getByRole('contentinfo').getByRole('img', { name: 'Radhe Marble', exact: true }); await foot.scrollIntoViewIfNeeded(); await p.waitForTimeout(800); const set = () => foot.evaluate((e) => [...e.children].map((x) => (x as HTMLElement).style.fontVariationSettings).join()), one = await set(); await foot.hover(); await p.waitForTimeout(600); expect(await set()).toBe(one); await c.close()
 })
+for (const width of [390, 1440]) test(`the opening plays on the homepage and its refresh, waits for a slow phone and leaves at ${width}px`, async ({ browser }) => {
+  const { c, p, errors } = await open(browser, width), splash = p.locator('#splash'), mode = () => p.evaluate(() => document.documentElement.dataset.splash)
+  await p.route(/assets\/index-.*\.js/, async (r) => { await new Promise((f) => setTimeout(f, 1800)); await r.continue() })
+  await p.goto('/', { waitUntil: 'commit' }); await expect(splash).toBeVisible(); await p.waitForTimeout(1500); expect(await mode()).toBe('full'); await expect(splash.locator('.name')).toHaveText('Radhe Marble'); await expect(splash.locator('.name i').last()).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/)
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/splash_${width}.png` })
+  await expect(p.getByRole('heading', { level: 1 })).toBeVisible(); await expect(splash).toHaveCount(0, { timeout: 3000 })
+  await p.goto('/category/tiles', { waitUntil: 'commit' }); await expect.poll(mode).toBe('quiet'); await expect(p.locator('main article').first()).toBeVisible(); await expect(splash).toHaveCount(0)
+  await p.goto('/'); await expect(splash).toHaveCount(0, { timeout: 8000 }); await p.reload({ waitUntil: 'commit' }); await expect.poll(mode).toBe('full'); await expect(splash).toHaveCount(0, { timeout: 8000 }); await c.close(); expect(errors).toEqual([])
+})
+test('no opening in the admin, and only a still one for people who ask for less motion', async ({ browser }) => {
+  const { c, p } = await open(browser, 1440, 'reduce'); await p.route(/assets\/index-.*\.js/, async (r) => { await new Promise((f) => setTimeout(f, 700)); await r.continue() })
+  await p.goto('/admin', { waitUntil: 'commit' }); await p.waitForTimeout(300); await expect(p.locator('#splash')).toBeHidden()
+  await p.goto('/', { waitUntil: 'commit' }); await expect.poll(() => p.evaluate(() => document.documentElement.dataset.splash)).toBe('quiet'); await expect(p.getByRole('heading', { level: 1 })).toBeVisible(); await expect(p.locator('#splash')).toHaveCount(0); await c.close()
+})
+test('the words on a button stay readable under the mouse', async ({ browser }) => {
+  const { c, p } = await open(browser, 1440, 'reduce'), bad: string[] = []; let seen = 0
+  for (const at of ['/', '/contact', '/calculator', '/product/calacatta-oro', '/product/terracotta-quarry', '/category/tiles', '/showroom', '/nope']) {
+    await p.goto(at); await p.locator('h1').first().waitFor(); await p.waitForLoadState('networkidle')
+    for (const b of await p.locator('.btn:visible:not(:disabled)').all()) {
+      await b.scrollIntoViewIfNeeded(); await b.hover({ force: true }); await p.waitForTimeout(120); seen++
+      const r = await b.evaluate((e) => {
+        const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!, lum = (col: string) => { x.clearRect(0, 0, 1, 1); x.fillStyle = col; x.fillRect(0, 0, 1, 1); const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data; return { a, l: [r, g, b].map((v) => v! / 255).map((v) => (v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i]!, 0) } }
+        const s = getComputedStyle(e), fill = getComputedStyle(e, '::before'), rises = fill.content !== 'none' && fill.clipPath === 'inset(0px)', back = lum(rises ? fill.backgroundColor : s.backgroundColor), t = lum(s.color).l
+        return back.a ? (Math.max(back.l, t) + .05) / (Math.min(back.l, t) + .05) : 21
+      }); if (r < 4.5) bad.push(`${at} "${(await b.textContent())!.trim()}" ${r.toFixed(1)}`)
+    }
+  }
+  expect(seen).toBeGreaterThan(12); await c.close(); expect(bad).toEqual([])
+})
+for (const width of [320, 390, 1440]) test(`the photo ring spins once, then follows arrows, a throw and a swipe at ${width}px`, async ({ browser }) => {
+  const { c, p, errors } = await open(browser, width), m = width < 768; await p.goto('/'); const ring = p.getByRole('group', { name: 'Seen in place' }), stage = ring.locator('.ring-stage'), next = ring.getByRole('button', { name: 'Next photo' }), said = async () => Number(/Photo (\d+) of/.exec((await ring.getByRole('status').textContent())!)![1])
+  const all = Number(/of (\d+)/.exec((await ring.getByRole('status').textContent())!)![1]), angle = () => stage.evaluate((e) => Math.min(...[...e.children].filter((x) => (x as HTMLElement).style.visibility !== 'hidden').map((x) => Math.abs(new DOMMatrix(getComputedStyle(x).transform).m13))))
+  await stage.evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY - 250)); await expect.poll(angle, { intervals: [30] }).toBeGreaterThan(.02); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ring_${width}.png` })
+  await p.waitForTimeout(3500); expect(await angle()).toBeLessThan(.001); const one = await said(); await next.click(); await expect.poll(said).toBe((one % all) + 1); expect(await angle()).toBeLessThan(.001); await ring.getByRole('button', { name: 'Previous photo' }).click(); await expect.poll(said).toBe(one)
+  const b = (await stage.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2, from = await stage.evaluate(() => scrollY)
+  if (m) { const d = await c.newCDPSession(p); for (let i = 0; i < 10; i++) { await d.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: x + 80 - i * 18, y }] }); await p.waitForTimeout(12) } await d.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) } else { await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i < 10; i++) { await p.mouse.move(x - i * 30, y); await p.waitForTimeout(12) } await p.mouse.up() }
+  await expect.poll(angle, { intervals: [20] }).toBeGreaterThan(.005); await p.waitForTimeout(3500); expect(await angle()).toBeLessThan(.001); expect(Math.abs((await p.evaluate(() => scrollY)) - from)).toBeLessThan(5)
+  if (!m) { const was = await said(); for (let i = 0; i < 12; i++) { await p.mouse.wheel(45, 8); await p.waitForTimeout(16) } await expect.poll(said).not.toBe(was); expect(Math.abs((await p.evaluate(() => scrollY)) - from)).toBeLessThan(5) }
+  expect(await p.evaluate((w) => document.documentElement.scrollWidth - w, width)).toBeLessThanOrEqual(0); await c.close(); expect(errors).toEqual([])
+})
+test('the photo ring stands still for people who ask for less motion, and still turns when asked', async ({ browser }) => {
+  const { c, p } = await open(browser, 1440, 'reduce'); await p.goto('/'); const ring = p.getByRole('group', { name: 'Seen in place' }), look = () => ring.locator('.ring-stage').evaluate((e) => [...e.children].map((x) => (x as HTMLElement).style.transform).join()); await ring.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); const a = await look(); await p.waitForTimeout(700); expect(await look()).toBe(a)
+  await ring.getByRole('button', { name: 'Next photo' }).click(); await expect(ring.getByRole('status')).toContainText('Photo 2 of'); await c.close()
+})
+for (const width of [390, 1440]) test(`every row of cards unveils as it comes in, and a fast scroll leaves none blank at ${width}px`, async ({ browser }) => {
+  const { c, p, errors } = await open(browser, width); await p.goto('/category/tiles'); const cards = p.locator('main article'); await cards.first().waitFor(); await p.waitForTimeout(1800)
+  const last = cards.last(), photo = last.locator('.card-photo'); await p.evaluate(() => { const w = window as any; w.cut = new Set(); const look = () => { document.querySelectorAll('main article').forEach((a, i) => { if (getComputedStyle(a.querySelector('.card-photo')!).clipPath !== 'none') w.cut.add(i) }); requestAnimationFrame(look) }; look() })
+  await read(p, width); const cut = await p.evaluate(() => [...(window as any).cut] as number[]), total = await cards.count(); expect(cut).toContain(total - 1); await expect(photo).toHaveCSS('clip-path', 'none'); expect(await unfinished(p)).toEqual([])
+  await p.goto('/'); await p.locator('main article').first().waitFor(); await p.waitForTimeout(1500); await p.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })); await p.waitForTimeout(300); await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForTimeout(1800)
+  expect(await p.evaluate(() => [...document.querySelectorAll('main [data-motion]')].filter((e) => { const b = e.getBoundingClientRect(); return b.top < innerHeight && b.bottom > 0 }).length)).toBe(0); await c.close(); expect(errors).toEqual([])
+})

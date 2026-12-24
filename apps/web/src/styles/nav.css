@@ -1,0 +1,29 @@
+/* nav: styles used only here. Shared ones are in ../styles.css. */
+.turn { transition: transform .18s var(--ease-out); }
+[aria-expanded='true'] > .turn, .menu-group[open] > summary > .turn { transform: rotate(180deg); }
+/* One tile, moved between fifths of the tab bar. */
+.tab-tile { position: absolute; left: 0; top: -1px; width: 20%; height: 3px; pointer-events: none; transition: transform var(--t-panel) var(--ease-out), opacity var(--t-panel) var(--ease-out); }
+.tab-tile::before { content: ''; display: block; width: 20px; height: 3px; margin-inline: auto; background: var(--color-clay); }
+.tab-tile[data-off] { opacity: 0; }
+.tab svg { transition: scale var(--t-press) var(--ease-out); }
+.tab:active svg { scale: .9; }
+.chat { transition: transform .2s var(--ease-out), opacity .2s var(--ease-out); }
+.chat[inert] { transform: translateY(.75rem); opacity: 0; }
+/* Runs between the footer's rounded corners. */
+.edge { position: absolute; top: 0; inset-inline: var(--radius-xl); height: 2px; background: var(--color-clay); transform-origin: left; transition: transform .7s var(--ease-out); }
+.edge[data-wait] { transform: scaleX(0); transition: none; }
+/* Brand rows: the name steps in, an arrow arrives. */
+.brand-name { transition: transform var(--t-line) var(--ease-out); }
+.brand-arrow { opacity: 0; transform: translateX(-8px); transition: transform var(--t-line) var(--ease-out), opacity var(--t-line) var(--ease-out); }
+@media (width >= 48rem) {
+  .brand:focus-visible .brand-name { transform: translateX(8px); } .brand:focus-visible .brand-arrow { opacity: 1; transform: none; }
+  @media (hover: hover) and (pointer: fine) { .brand:hover .brand-name { transform: translateX(8px); } .brand:hover .brand-arrow { opacity: 1; transform: none; } }
+}
+/* On phones a subcategory is a bordered pill, so it needs no line. */
+@media (width < 48rem) { .sub .ln::after { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .drop { animation: drop .18s var(--ease-out); }
+  .menu-group[open] > ul { animation: unroll var(--t-fill) var(--ease-out); }
+}
+/* Ends outside the box, so the shadow is not cut while it opens. */
+@keyframes drop { from { clip-path: inset(0 -3rem 100% -3rem); } to { clip-path: inset(0 -3rem -4rem -3rem); } }
