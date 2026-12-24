@@ -1,7 +1,7 @@
 /**
  * TextPressure from React Bits (reactbits.dev), kept close to the original. Changed here:
  * the font is served from this site, it is a paragraph so each page keeps one main heading,
- * `fit` sets how large the letters are, spaces keep their width, it stops while off screen, and it stays still for people who ask for less motion.
+ * `fit` sets how large the letters are, spaces keep their width, it stops while off screen and when `idleSpeed` is 0, and it stays still for people who ask for less motion.
  */
 // Component ported from https://codepen.io/JuanFuentes/full/rgXKGQ
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -302,7 +302,7 @@ const TextPressure = ({
       });
 
       const moving = Math.abs(cursor.x - mouse.x) > 0.1 || Math.abs(cursor.y - mouse.y) > 0.1;
-      const animating = moving || idling || engage !== present || ripples.length > 0;
+      const animating = moving || (idling && options.idleSpeed > 0) || engage !== present || ripples.length > 0;
       idleFrames = animating ? 0 : idleFrames + 1;
 
       if (visibleRef.current && !motionQuery?.matches && (animating || (changed && idleFrames < 60))) rafId = requestAnimationFrame(tick);

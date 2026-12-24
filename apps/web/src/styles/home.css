@@ -1,0 +1,60 @@
+/* home: styles used only here. Shared ones are in ../styles.css. */
+@layer components {
+  /* The chalk line on section heads. Drawn unless motion.tsx says it is still waiting below the screen. */
+  .chalk { position: absolute; inset: 0 0 auto; height: 1px; pointer-events: none; transform-origin: left; transition: transform .7s var(--ease-out); }
+  .chalk[data-wait] { transform: scaleX(0); transition: none; }
+  /* An unlaid floor. Each pane carries its own grout, so the joints leave with it. */
+  .panes { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(4, 1fr); pointer-events: none; --pane: var(--color-sand); --pane-2: var(--color-line); --grout: var(--color-line-strong); }
+  .panes-dark { --pane: #2e2d2a; --pane-2: #33312e; --grout: #4a4742; }
+  .panes i { background: var(--pane); outline: 1px solid var(--grout); outline-offset: -.5px; }
+  .panes i:nth-child(5n + 2) { background: var(--pane-2); }
+  .panes[data-laid] i { animation: pane-out var(--t-set) var(--ease-out) calc(var(--d) * 45ms) both; }
+  /* A slab's photo is drawn across the one before it. */
+  .slab-next { clip-path: inset(0 100% 0 0); }
+  .slab-next[data-in] { animation: slab-in .5s var(--ease-out) forwards; }
+  /* Measuring lines: two halves that grow outwards from the figure between them. */
+  .dim { display: flex; align-items: center; gap: .75rem; color: #BDB8AF; }
+  .dim i { position: relative; flex: 1; align-self: stretch; }
+  .dim i::before { content: ''; position: absolute; background: currentColor; }
+  .dim-x i { min-height: 8px; border-left: 1px solid; transform-origin: right; } .dim-x i:last-child { border-left: 0; border-right: 1px solid; transform-origin: left; }
+  .dim-x i::before { inset: calc(50% - .5px) 0 auto; height: 1px; }
+  .dim-y { flex-direction: column; } .dim-y i { border-top: 1px solid; transform-origin: bottom; } .dim-y i:last-child { border-top: 0; border-bottom: 1px solid; transform-origin: top; }
+  .dim-y i::before { inset: 0 auto 0 calc(50% - .5px); width: 1px; }
+  .dim-y span { writing-mode: vertical-rl; rotate: 180deg; }
+  .dim-x i { height: 8px; align-self: center; } .dim-y i { width: 8px; align-self: center; }
+  /* The decorative floor beside the visit panel, and the one tile in each reason's mark. */
+  .floor { display: grid; grid-template: repeat(4, 1fr) / repeat(6, 1fr); gap: 2px; }
+  .floor i { background: var(--color-line); transition: transform var(--t-set) var(--ease-out) calc(var(--d) * 45ms), opacity var(--t-set) var(--ease-out) calc(var(--d) * 45ms); }
+  .floor i:nth-child(5n + 3) { background: var(--color-line-strong); } .floor i:is(:nth-child(9), :nth-child(17), :nth-child(22)) { background: var(--color-clay); }
+  .floor[data-wait] i { transform: scale(.8); opacity: 0; transition: none; }
+  .set-tile { transform-box: fill-box; transform-origin: center; transition: transform .4s var(--ease-out) .2s; }
+  [data-wait] .set-tile { transform: scale(.4); transition: none; }
+  .brand-cell { position: relative; isolation: isolate; }
+  .brand-cell::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--color-card); clip-path: inset(100% 0 0 0); transition: clip-path var(--t-fill) var(--ease-line); }
+  .brand-cell:focus-visible::before { clip-path: inset(0); }
+  /* Photos dissolve in the page margin instead of ending in a hard edge. They do not tilt: a scrolling row would cut the corners off. */
+  @media (width >= 48rem) { .gallery { --edge: 2rem; mask-image: linear-gradient(90deg, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent); } }
+  @media (width >= 80rem) { .gallery { --edge: 3rem; } }
+  @media (hover: hover) and (pointer: fine) { .scroller.gallery { cursor: grab; scroll-snap-type: none; /* Snapping pulls a short trackpad swipe back to where it began. */ } .gallery[data-held] { cursor: grabbing; user-select: none; } .gallery img { transition: transform .7s var(--ease-out); } .gallery:not([data-held]) figure:hover img { transform: scale(1.035); } }
+  /* The photo ring. PhotoRing.tsx sets the angles; without it the first photo simply stands in front. */
+  .ring-stage { --w: min(74vw, 34rem); position: relative; height: calc(var(--w) * .8); margin-inline: calc(-1 * var(--gutter)); --gutter: 1rem; overflow: clip; overflow-clip-margin: 0px; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+  .ring-stage[data-held] { cursor: grabbing; }
+  @media (width >= 48rem) { .ring-stage { --gutter: 2rem; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); } } @media (width >= 80rem) { .ring-stage { --gutter: 3rem; } }
+  .ring-card { position: absolute; top: 0; left: calc(50% - var(--w) / 2); width: var(--w); height: 100%; overflow: hidden; border-radius: var(--radius-lg); background: var(--color-sand); backface-visibility: hidden; will-change: transform; }
+  .ring-card img { pointer-events: none; -webkit-user-drag: none; }
+  .ring-card > i { position: absolute; inset: 0; background: var(--color-paper); opacity: 0; }
+  /* The same photo, squeezed, blurred once and stretched back: a sideways smear. Only its opacity changes, so nothing is blurred again while it turns. */
+  .ring-smear { position: absolute; inset: 0; opacity: 0; transform: scaleX(6); } .ring-smear > span { display: block; height: 100%; filter: blur(5px); } .ring-smear > span > span { display: block; height: 100%; transform: scaleX(.18); } .ring-smear img { width: 100%; height: 100%; object-fit: cover; }
+  .rail-arrow { transition: scale var(--t-press) var(--ease-out); } .rail-arrow:active:not([aria-disabled='true']) { scale: .92; }
+  .nudge { transition: translate var(--t-line) var(--ease-line); }
+  .thumb { transition: opacity .2s, scale var(--t-press) var(--ease-out); } .thumb:active { scale: .96; }
+  @media (hover: hover) and (pointer: fine) { .brand-cell:hover::before { clip-path: inset(0); } .group:hover > .nudge, .group:hover .nudge { translate: 2px -2px; } }
+}
+/* On phones the chosen stone is a filled pill, so it needs no line. */
+@media (width < 64rem) { .stones .ln::after { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .dim-x i { animation: dim-x .5s var(--ease-out); } .dim-y i { animation: dim-y .5s var(--ease-out); } .dim span { animation: fade .2s; }
+}
+@keyframes pane-out { to { transform: scale(.86); opacity: 0; } }
+@keyframes slab-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes dim-x { from { transform: scaleX(0); } } @keyframes dim-y { from { transform: scaleY(0); } }

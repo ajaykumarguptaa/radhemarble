@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { and, desc, eq, ilike, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import multer from 'multer'
 import { z } from 'zod'
-import { ALL_PERMISSIONS, DUE_LANGUAGES, FOLLOWUPS, type DueLanguage, type Followup, MOVEMENT_TYPES, ORDER_STATUSES, PAID_BY, PERMISSIONS, QUOTE_STATUSES, phoneKey, SUPER_ADMIN, TRADES, type Permission, type Settings, type Trade } from '@showroom/shared'
+import { ALL_PERMISSIONS, DUE_LANGUAGES, FOLLOWUPS, GST_STATES, type DueLanguage, type Followup, MOVEMENT_TYPES, ORDER_STATUSES, PAID_BY, PERMISSIONS, QUOTE_STATUSES, phoneKey, SUPER_ADMIN, TRADES, type Permission, type Settings, type Trade } from '@showroom/shared'
 import { db, schema } from '../db/client.ts'
 import { findPlaces, googleReady } from '../integrations/google-places.ts'
 import { imageStore } from '../integrations/cloudinary.ts'
@@ -21,7 +21,7 @@ import * as orders from '../modules/orders/orders.service.ts'
 import * as po from '../modules/purchasing/purchasing.service.ts'
 import { quotationPdf } from '../modules/quotations/quotation-pdf.ts'
 import * as quotes from '../modules/quotations/quotations.service.ts'
-import { challanPdf, salePdf } from '../modules/sales/sale-pdf.ts'
+import { challanPdf, creditNotePdf, salePdf } from '../modules/sales/sale-pdf.ts'
 import { receiptPdf, statementPdf } from '../modules/dues/dues-pdf.ts'
 import * as dues from '../modules/dues/dues.service.ts'
 import * as sale from '../modules/sales/sales.service.ts'
@@ -160,8 +160,9 @@ r.get('/sales', can('orders.view'), async (req, res) => { res.json(await sale.li
 r.get('/sales/customers', can('orders.manage'), async (req, res) => { res.json(await sale.pastCustomers(text(100).min(2).parse(req.query.q))) })
 r.get('/sales/:id', can('orders.view'), async (req, res) => { res.json(await sale.getSale(idOf(req), actor(req).permissions.includes('reports.view'))) })
 r.get('/sales/:id/pdf', can('orders.view'), async (req, res) => { const x = await sale.getSale(idOf(req)); res.type('application/pdf').attachment(`${x.number}.pdf`); salePdf(x, await getSettings()).pipe(res) })
+r.get('/sales/:id/returns/:returnId/pdf', can('orders.view'), async (req, res) => { const x = await sale.getSale(idOf(req)), n = x.returns.find((y) => y.id === req.params.returnId); if (!n) throw notFound('Return'); res.type('application/pdf').attachment(`${n.number}.pdf`); creditNotePdf(x, n, await getSettings()).pipe(res) })
 r.post('/sales', can('orders.manage'), async (req, res) => {
-  const i = z.object({ idempotencyKey: z.uuid(), soldOn: z.iso.date(), dueOn: z.iso.date().nullish().or(z.literal('').transform(() => null)), customerName: name, customerPhone: phoneInput.nullish().or(z.literal('').transform(() => null)), customerGstin: gstinInput, customerAddress: optText(500), notes: optText(1000), discount: moneyInput.default('0.00'), delivery: moneyInput.default('0.00'),
+  const i = z.object({ idempotencyKey: z.uuid(), soldOn: z.iso.date(), dueOn: z.iso.date().nullish().or(z.literal('').transform(() => null)), customerName: name, customerPhone: phoneInput.nullish().or(z.literal('').transform(() => null)), customerGstin: gstinInput, customerAddress: optText(500), placeOfSupply: z.string().refine((v) => v in GST_STATES, 'Choose a state').nullish().or(z.literal('').transform(() => null)), notes: optText(1000), discount: moneyInput.default('0.00'), delivery: moneyInput.default('0.00'),
     items: z.array(z.object({ variantId: z.uuid(), slabId: z.uuid().nullish(), warehouseId: z.uuid(), quantity: qtyInput, unitPrice: moneyInput, taxRate: z.coerce.number().min(0).max(100) })).min(1, 'Add at least one item').max(200), payment: z.object(paidBy).nullish() }).parse(req.body)
   const x = await sale.createSale(i, actor(req).id); await audit(req, 'create', 'sales', x.id, { number: x.number, total: x.total, paid: i.payment?.amount ?? '0.00' }); res.status(201).json(x)
 })

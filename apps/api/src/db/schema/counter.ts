@@ -18,7 +18,9 @@ export const customerAccounts = pgTable('customer_accounts', {
 /** Still owed = total - returned - paid - written off. Negative means money is due back to the customer. */
 export const sales = pgTable('sales', {
   id: id(), number: text().notNull().unique(), soldOn: date().notNull(), status: text({ enum: ['completed', 'cancelled'] }).notNull().default('completed'),
-  customerName: text().notNull(), customerPhone: text(), customerGstin: text(), customerAddress: text(), notes: text(), cancelReason: text(),
+  customerName: text().notNull(), customerPhone: text(), customerGstin: text(), customerAddress: text(),
+  /** The shop's GSTIN on the day, so an old invoice never changes. Empty means a plain bill. */ sellerGstin: text(), /** GST state code. Differs from the seller's state when IGST applies. */ placeOfSupply: text(),
+  notes: text(), cancelReason: text(),
   subtotal: money().notNull(), discount: money().notNull(), tax: money().notNull(), delivery: money().notNull(), total: money().notNull(),
   returnedTotal: money().notNull().default('0'), paidTotal: money().notNull().default('0'), writtenOff: money().notNull().default('0'), pricesIncludeTax: boolean().notNull(),
   accountId: uuid().notNull().references(() => customerAccounts.id, { onDelete: 'restrict' }), /** Empty uses the usual credit days. */ dueOn: date(),
@@ -28,7 +30,7 @@ export const sales = pgTable('sales', {
 export const saleItems = pgTable('sale_items', {
   id: id(), saleId: uuid().notNull().references(() => sales.id, { onDelete: 'cascade' }), variantId: uuid().notNull().references(() => productVariants.id, { onDelete: 'restrict' }),
   slabId: uuid().references(() => inventorySlabs.id, { onDelete: 'restrict' }), warehouseId: uuid().notNull().references(() => warehouses.id, { onDelete: 'restrict' }),
-  productName: text().notNull(), variantName: text().notNull(), sku: text().notNull(), stockUnit: stockUnit().notNull(),
+  productName: text().notNull(), variantName: text().notNull(), sku: text().notNull(), hsnCode: text(), stockUnit: stockUnit().notNull(),
   quantity: qty().notNull(), returnedQty: qty().notNull().default(0), unitPrice: money().notNull(), taxRate: percent().notNull(),
   lineTotal: money().notNull(), tax: money().notNull(), /** After discount and tax. */ netTotal: money().notNull(), /** Average cost when sold, for profit. */ unitCost: money().notNull(),
 }, (t) => [index().on(t.saleId), index().on(t.variantId), check('sale_items_qty_ck', sql`${t.quantity} > 0 and ${t.returnedQty} between 0 and ${t.quantity}`)])
@@ -57,6 +59,7 @@ export const saleReturns = pgTable('sale_returns', {
 export const saleReturnItems = pgTable('sale_return_items', {
   id: id(), saleReturnId: uuid().notNull().references(() => saleReturns.id, { onDelete: 'cascade' }), saleItemId: uuid().notNull().references(() => saleItems.id, { onDelete: 'restrict' }),
   warehouseId: uuid().notNull().references(() => warehouses.id), quantity: qty().notNull(), condition: text({ enum: ['good', 'damaged'] }).notNull(),
+  /** The part of the line given back, for the credit note. */ netTotal: money().notNull().default('0'), tax: money().notNull().default('0'),
 }, (t) => [index().on(t.saleReturnId), check('sale_return_items_ck', sql`${t.quantity} > 0`)])
 /** Bill numbers must run without gaps, so they come from a locked row and not a sequence. */
 export const documentCounters = pgTable('document_counters', { key: text().primaryKey(), value: integer().notNull() })

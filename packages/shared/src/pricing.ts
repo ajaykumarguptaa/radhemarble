@@ -45,7 +45,7 @@ export type LineResult = { amount: number; discount: number; tax: number; /** Wh
  * An order-level discount is spread across lines proportionally so that each line is
  * taxed on what is actually charged. All values are paise.
  */
-export function computeLines(lines: TotalsLine[], opts: { discountPaise?: number; pricesIncludeTax?: boolean } = {}): LineResult[] {
+export function computeLines(lines: TotalsLine[], opts: { discountPaise?: number; pricesIncludeTax?: boolean; /** Work out CGST and SGST separately, so the two halves are always equal. */ splitTax?: boolean } = {}): LineResult[] {
   const amounts = lines.map((l) => Math.round(l.unitPaise * l.quantity)), subtotal = amounts.reduce((a, b) => a + b, 0)
   const discount = Math.min(Math.max(opts.discountPaise ?? 0, 0), subtotal)
   let remaining = discount
@@ -54,12 +54,13 @@ export function computeLines(lines: TotalsLine[], opts: { discountPaise?: number
     const share = i === lines.length - 1 ? remaining : Math.min(remaining, subtotal ? Math.round((discount * amount) / subtotal) : 0)
     remaining -= share
     const taxable = amount - share
-    const tax = opts.pricesIncludeTax ? Math.round(taxable - taxable / (1 + line.taxRate / 100)) : Math.round((taxable * line.taxRate) / 100)
+    const exact = opts.pricesIncludeTax ? taxable - taxable / (1 + line.taxRate / 100) : (taxable * line.taxRate) / 100
+    const tax = opts.splitTax ? 2 * Math.round(exact / 2) : Math.round(exact)
     return { amount, discount: share, tax, net: taxable + (opts.pricesIncludeTax ? 0 : tax) }
   })
 }
 /** Order, sale and quotation totals, all paise. */
-export function computeTotals(lines: TotalsLine[], opts: { discountPaise?: number; deliveryPaise?: number; pricesIncludeTax?: boolean } = {}): Totals {
+export function computeTotals(lines: TotalsLine[], opts: { discountPaise?: number; deliveryPaise?: number; pricesIncludeTax?: boolean; splitTax?: boolean } = {}): Totals {
   const r = computeLines(lines, opts), sum = (k: keyof LineResult) => r.reduce((a, l) => a + l[k], 0), delivery = Math.max(opts.deliveryPaise ?? 0, 0)
   return { subtotal: sum('amount'), discount: sum('discount'), tax: sum('tax'), delivery, total: sum('net') + delivery }
 }

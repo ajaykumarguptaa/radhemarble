@@ -71,7 +71,7 @@ r.get('/products', publicCache(20), async (req, res) => {
   const { items, total } = await findProducts(q)
   res.json(paged(items, total, q))
 })
-r.get('/facets', publicCache(60), async (req, res) => { res.json(await findFacets(z.string().max(200).optional().parse(req.query.category))) })
+r.get('/facets', publicCache(60), async (req, res) => { res.json(await findFacets(listQuery.pick({ q: true, category: true, collection: true, featured: true, isNew: true }).parse(req.query))) })
 r.get('/home', publicCache(30), async (_req, res) => {
   const list = (f: object, pageSize = 8) => findProducts({ page: 1, pageSize, ...f }).then((x) => x.items)
   const [banners, marble, testimonials] = await Promise.all([

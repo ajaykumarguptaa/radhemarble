@@ -107,6 +107,11 @@ describe('storefront', () => {
   it('searches, filters and hides internal data', async () => {
     const c = new Client(); expect((await c.get(`/products?q=${k.tile.product.name}&category=tiles&minPrice=50&sort=price_asc`).expect(200)).body.total).toBe(1)
     expect((await c.get('/products?q=%25&inStock=1')).body.total).toBe(0)
+    // Filter counts stay inside the search, and common Hindi words work.
+    const sum = async (q: string) => ((await c.get(`/facets?q=${encodeURIComponent(q)}`).expect(200)).body as { count: number }[]).reduce((n, f) => n + f.count, 0)
+    expect(await sum('no such product')).toBe(0)
+    const total = async (q: string) => (await c.get(`/products?q=${encodeURIComponent(q)}`)).body.total
+    expect(await total('टाइल')).toBeGreaterThan(0); expect(await total('टाइल')).toBe(await total('tile'))
     await k.slab('Z1'); const p = (await c.get(`/products/${k.marble.slug}`).expect(200)).body; expect(JSON.stringify(p)).not.toMatch(/purchaseCost|rackLocation|minStock/); expect(p.slabs[0].areaSqft).toBeCloseTo(50, 1)
     for (const u of ['home', 'settings', 'categories', 'brands', 'collections', 'facets', 'pages/about']) await c.get(`/${u}`).expect(200)
     expect((await c.get('/cart')).headers['cache-control']).toMatch('no-store'); expect((await request(app).get('/sitemap.xml').expect(200)).text).toContain(k.tile.slug)

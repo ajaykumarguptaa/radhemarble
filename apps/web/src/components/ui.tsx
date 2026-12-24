@@ -5,10 +5,11 @@ import { humanize } from '@showroom/shared'
 import { errorText } from '@/lib/api'
 import { useToasts } from '@/lib/hooks'
 
-const VARIANT = { primary: 'bg-ink text-white hover:bg-[#3a3936] active:bg-black', secondary: 'border border-ink bg-transparent text-ink hover:bg-ink hover:text-white', quiet: 'border border-line-strong bg-card text-ink hover:border-ink', ghost: 'text-ink hover:bg-sand', danger: 'bg-bad-deep text-white hover:bg-[#862a22]', light: 'bg-paper text-ink hover:bg-white' }
+/** The `in-[.admin]` classes are the admin's plain hover. In the shop, `btn-fill` in styles.css does it. */
+const VARIANT = { primary: 'btn-fill bg-ink text-white [--btn-fill:var(--color-clay-deep)] in-[.admin]:hover:bg-[#3a3936] in-[.admin]:active:bg-black', secondary: 'btn-fill btn-swap border border-ink bg-transparent text-ink [--btn-fill:var(--color-ink)] in-[.admin]:hover:bg-ink in-[.admin]:hover:text-white', quiet: 'border border-line-strong bg-card text-ink hover:border-ink', ghost: 'text-ink hover:bg-sand', danger: 'bg-bad-deep text-white hover:bg-[#862a22]', light: 'btn-fill bg-paper text-ink [--btn-fill:#fff] in-[.admin]:hover:bg-white' }
 const SIZE = { md: 'min-h-12 px-5 text-[.9375rem] md:min-h-11', lg: 'min-h-13 px-7 text-base', sm: 'min-h-11 px-3.5 text-sm md:min-h-9' }
 type BtnStyle = { variant?: keyof typeof VARIANT; size?: keyof typeof SIZE; block?: boolean }
-export const btn = ({ variant = 'primary', size = 'md', block }: BtnStyle = {}) => `inline-flex items-center justify-center gap-2 rounded-md font-semibold text-center transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${VARIANT[variant]} ${SIZE[size]} ${block ? 'w-full' : ''}`
+export const btn = ({ variant = 'primary', size = 'md', block }: BtnStyle = {}) => `btn inline-flex items-center justify-center gap-2 rounded-md font-semibold text-center in-[.admin]:transition-colors in-[.admin]:duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${VARIANT[variant]} ${SIZE[size]} ${block ? 'w-full' : ''}`
 export function Button({ variant, size, block, busy, className = '', children, disabled, type = 'button', ...p }: ComponentProps<'button'> & BtnStyle & { busy?: boolean }) {
   return <button type={type} {...p} disabled={disabled || busy} aria-busy={busy || undefined} className={`${btn({ variant, size, block })} ${className}`}>{busy && <LoaderCircle aria-hidden className="size-4 animate-spin" />}{children}</button>
 }
@@ -21,7 +22,7 @@ export function Field({ label, error, hint, children, className = '', optional }
   const id = useId(), note = error || hint
   return <div className={`min-w-0 ${className}`}><label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}{optional && <span className="font-normal text-muted"> (optional)</span>}</label>{cloneElement(children, { id, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? `${id}-n` : undefined })}{note && <p id={`${id}-n`} className={`mt-1.5 text-sm ${error ? 'text-bad-deep' : 'text-muted'}`}>{note}</p>}</div>
 }
-export const Input = ({ className = '', ...p }: ComponentProps<'input'>) => <input {...p} className={`field ${className}`} />
+export const Input = ({ className = '', ...p }: ComponentProps<'input'>) => <input data-autofocus={p.autoFocus || undefined} {...p} className={`field ${className}`} />
 export const Textarea = ({ className = '', rows = 4, ...p }: ComponentProps<'textarea'>) => <textarea rows={rows} {...p} className={`field ${className}`} />
 export const Select = ({ className = '', ...p }: ComponentProps<'select'>) => <select {...p} className={`field ${className}`} />
 export const Check = ({ label, hint, className = '', ...p }: ComponentProps<'input'> & { label: ReactNode; hint?: ReactNode }) => <label className={`flex min-h-11 cursor-pointer items-start gap-3 py-2 ${className}`}><input type="checkbox" {...p} className="mt-0.5 size-5 shrink-0" /><span className="text-[.9375rem]">{label}{hint && <span className="block text-sm text-muted">{hint}</span>}</span></label>
@@ -44,7 +45,12 @@ const SIDE = {
 /** Native modal dialog: focus trap, Escape and inert background come from the browser. Bottom sheet on phones. */
 export function Modal({ open, onClose, title, children, footer, side = 'center' }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; side?: keyof typeof SIDE }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId()
-  useEffect(() => { const d = ref.current; if (open && d && !d.open) d.showModal(); return () => d?.close() }, [open])
+  // showModal() moves the focus to Close, so the field that asked for it gets it back. Closing returns it to whatever opened the dialog.
+  useEffect(() => {
+    const d = ref.current; if (!open || !d) return
+    const opener = document.activeElement; if (!d.open) d.showModal(); d.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    return () => { const left = document.activeElement; d.close(); if (opener instanceof HTMLElement && opener.isConnected && (!left || left === document.body || d.contains(left))) opener.focus({ preventScroll: true }) }
+  }, [open])
   if (!open) return null
   return <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === e.currentTarget && onClose()} className={`overflow-hidden bg-paper p-0 shadow-pop ${SIDE[side]}`}>
     <div className="flex h-full max-h-[inherit] flex-col">

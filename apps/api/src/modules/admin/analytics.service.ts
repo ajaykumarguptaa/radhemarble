@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { db } from '../../db/client.ts'
 import { ACCOUNT_NET, duesReport } from '../dues/dues.service.ts'
+import { gstByHsn, gstInvoices } from '../sales/gst.service.ts'
 import { warehouseSummary } from '../inventory/inventory.service.ts'
 const TZ = 'Asia/Kolkata'
 /** Online orders and counter sales as one list. Cancelled ones are left out and `returned` is what came back. */
@@ -36,11 +37,13 @@ export async function dashboard() {
   ])
   return { ...totals[0], inventoryValue: inv[0]!.value, ...levels[0], lowStockItems: low, recentOrders: recent, bestSellers: best, recentSales, godowns, monthly: monthly.map((m, i) => ({ ...m, purchases: purchases[i]!.purchases })) }
 }
-export const REPORTS = ['sales', 'sale-register', 'collections', 'dues', 'purchase-register', 'profit', 'products', 'categories', 'tax', 'godown-stock', 'valuation', 'views', 'searches'] as const
+export const REPORTS = ['sales', 'sale-register', 'gst-invoices', 'gst-hsn', 'collections', 'dues', 'purchase-register', 'profit', 'products', 'categories', 'tax', 'godown-stock', 'valuation', 'views', 'searches'] as const
 export async function report(kind: (typeof REPORTS)[number], from: string, to: string) {
   const range = sql`o.day between ${from}::date and ${to}::date`, local = sql`(m.created_at at time zone ${TZ})::date`
   const sold = sql`from ${LINES} oi join ${DOCS} o on o.id = oi.doc_id join product_variants v on v.id = oi.variant_id join products p on p.id = v.product_id`
   if (kind === 'dues') return duesReport()
+  if (kind === 'gst-invoices') return gstInvoices(from, to)
+  if (kind === 'gst-hsn') return gstByHsn(from, to)
   const q = {
     collections: sql`select to_char(r.received_on, 'YYYY-MM-DD') as "Date", r.number as "Receipt", a.name as "Customer", a.phone as "Phone", r.method as "Paid by", r.reference as "Reference", r.amount as "Received", r.waived as "Written off", (case when r.voided_at is null then '' else 'Cancelled: ' || r.void_reason end) as "Status" from due_receipts r join customer_accounts a on a.id = r.account_id where r.received_on between ${from}::date and ${to}::date order by r.received_on, r.created_at`,
     sales: sql`select to_char(o.day, 'YYYY-MM-DD') as "Date", count(*)::int as "Sales", sum(o.subtotal)::numeric(16,2) as "Goods", sum(o.discount)::numeric(16,2) as "Discount", sum(o.tax)::numeric(16,2) as "Tax", sum(o.delivery)::numeric(16,2) as "Delivery", sum(o.returned)::numeric(16,2) as "Returned", sum(o.total - o.returned)::numeric(16,2) as "Total" from ${DOCS} o where ${range} group by 1 order by 1`,

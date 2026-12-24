@@ -1,0 +1,20 @@
+/* product: styles used only here. Shared ones are in ../styles.css. */
+/* The calculator's answer stays in view above the bottom bar. `--dock` is that bar's height. */
+.calc-head { position: sticky; z-index: 10; bottom: calc(var(--dock, 3.5rem) + env(safe-area-inset-bottom)); }
+@media (width >= 48rem) { .calc-head { bottom: 0; } }
+@media (width >= 64rem) { .calc-head { position: static; } }
+/* The viewer paints its own ground, so it can fade apart from the picture. */
+.viewer::backdrop { background: transparent; }
+.viewer :focus-visible { outline-color: #fff; }
+/* Panning, swiping and pinching are ours here, all in PhotoViewer. If the page itself is already zoomed, the browser keeps its gestures. */
+.viewer-fit { touch-action: none; cursor: zoom-in; }
+.viewer-near { touch-action: none; cursor: grab; overscroll-behavior: contain; scrollbar-width: none; }
+.viewer-near::-webkit-scrollbar { display: none; }
+.viewer-near:active { cursor: grabbing; }
+.viewer-free { touch-action: auto; }
+/* A focused field stops clear of the answer strip and the bottom bar. */
+.calc-fields :is(input, select, button) { scroll-margin-block: 1rem calc(var(--dock, 3.5rem) + 6.5rem + env(safe-area-inset-bottom)); }
+@media (width >= 48rem) { .calc-fields :is(input, select, button) { scroll-margin-bottom: 7rem; } }
+@media (width >= 64rem) { .calc-fields :is(input, select, button) { scroll-margin-bottom: 1rem; } }
+/* Two buttons side by side, or one under the other when the text is large. */
+.product-acts { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.5rem, 40%)), 1fr)); }
