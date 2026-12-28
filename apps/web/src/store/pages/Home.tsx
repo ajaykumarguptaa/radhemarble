@@ -15,7 +15,7 @@ import { Seo } from '@/components/Seo'
 import { ErrorBox, LinkButton, Rating, SmartLink } from '@/components/ui'
 import { api, qs } from '@/lib/api'
 import { useHidesChat } from '@/lib/hides-chat'
-import { useBrands, useCategories, useCollections, useSettings } from '@/lib/hooks'
+import { useBrands, useCategories, useCollections, useSettings, useSettingsQuery } from '@/lib/hooks'
 import type { Banner, Card, Home as HomeData, Page, Product, SectionView, Slab } from '@/lib/types'
 
 /** The heading, a link on its right and the text below. `right` takes the link's place. */
@@ -136,13 +136,19 @@ function Block({ x, data, band, go }: { x: SectionView; data?: HomeData; band?: 
   }
 }
 export default function Home() {
-  const { data, error, refetch } = useQuery({ queryKey: ['home'], queryFn: () => api<HomeData>('/home') }), s = useSettings(), hero = data?.banners.find((b) => b.placement === 'hero'), b = s?.business
+  const home = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => api<HomeData>('/home', { signal }) }), settings = useSettingsQuery(), { data } = home, s = settings.data, hero = data?.banners.find((b) => b.placement === 'hero'), b = s?.business
   // Every second row of products sits on a sand band, so the rows do not read as one long list.
   const sections = s?.home.sections.filter((x) => x.show) ?? [], rows = sections.filter((x) => x.type === 'products' && x.layout === 'row')
   // On a slow line the first photo comes first: products and their photos are asked for once it is in, or as soon as someone scrolls. A page already seen has it all.
   const [go, setGo] = useState(!!data), start = () => setGo(true)
   useEffect(() => { if (go) return; if (data && !hero) { start(); return } const t = setTimeout(start, 6000); addEventListener('scroll', start, { passive: true, once: true }); return () => { clearTimeout(t); removeEventListener('scroll', start) } }, [go, !data, !hero])
-  if (error) return <div className="wrap py-20"><ErrorBox error={error} retry={() => void refetch()} /></div>
+  const waiting = (!data && home.isFetching) || (!s && settings.isFetching)
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { if (!waiting) { setSlow(false); return } const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t) }, [waiting])
+  const retry = () => { if (!data) void home.refetch(); if (!s) void settings.refetch() }
+  const error = (!data && home.error) || (!s && settings.error)
+  if (error && !waiting) return <div className="wrap py-20"><ErrorBox error={error} retry={retry} /></div>
   return <><Seo title={b?.name ?? 'Radhe Marble'} description={b?.tagline} image={hero?.image?.url} />
+    {waiting && (slow || home.failureCount > 0 || settings.failureCount > 0) && <div className="wrap py-4"><p role="status" className="rounded-md border border-line bg-card p-4 text-muted">Connecting to the showroom server. This can take a minute; we’ll retry automatically.</p></div>}
     {!data || hero ? <Hero b={hero} onPhoto={start} /> : <h1 className="sr-only">{b?.name}</h1>}{sections.map((x) => <Block key={x.id} x={x} data={data} band={rows.indexOf(x) % 2 === 1} go={go} />)}</>
 }

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Permission } from '@showroom/shared'
-import { api, errorText } from './api'
+import { api, errorText, settingsRefresh } from './api'
 import type { Brand, Card, Cart, Category, Collection, PublicSettings, User } from './types'
 
 type Toast = { id: number; text: string; tone: 'ok' | 'bad'; action?: { label: string; to: string } }
@@ -13,7 +13,10 @@ export const useToasts = create<{ list: Toast[]; push: (t: Omit<Toast, 'id'>) =>
 }))
 export const toast = { ok: (text: string, action?: Toast['action']) => useToasts.getState().push({ text, tone: 'ok', action }), bad: (e: unknown) => useToasts.getState().push({ text: typeof e === 'string' ? e : errorText(e), tone: 'bad' }) }
 
-export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<PublicSettings>('/settings'), staleTime: 300_000 }).data
+// Refresh real public showroom settings while a visitor is using the site.
+// React Query shares requests for this key; hidden tabs do not poll.
+export const useSettingsQuery = () => useQuery({ queryKey: ['settings'], queryFn: ({ signal }) => api<PublicSettings>('/settings', { signal }), ...settingsRefresh })
+export const useSettings = () => useSettingsQuery().data
 /** True until settings say otherwise, so ordering controls never flash up on a view-only site. */
 export const useViewOnly = () => useSettings()?.shop.viewOnly ?? true
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('/categories'), staleTime: 300_000 })
