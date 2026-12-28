@@ -28,6 +28,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm test
+      - run: npx vitest run apps/web/tests/cold-start.test.ts
   browser:
     runs-on: ubuntu-latest
     services: *pg
