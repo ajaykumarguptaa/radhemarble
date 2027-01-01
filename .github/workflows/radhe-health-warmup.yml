@@ -1,0 +1,35 @@
+name: Radhe Marble health warm-up
+
+on:
+  schedule:
+    # UTC: 09:02–19:52 IST, every ten minutes. Avoid the top of the hour.
+    - cron: '32,42,52 3 * * *'
+    - cron: '2-52/10 4-13 * * *'
+    - cron: '2,12,22 14 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/radhe-health-warmup.yml'
+
+# This job needs no repository token, checkout, credentials, or write permissions.
+permissions: {}
+
+concurrency:
+  group: radhe-marble-health-warmup
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify public backend health
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --connect-timeout 15 --max-time 90 \
+            --output "$RUNNER_TEMP/radhe-marble-health.json" \
+            --write-out 'HTTP %{http_code}; total %{time_total}s\n' \
+            'https://radhemarble-api.onrender.com/health'
+          jq -e '.ok == true' "$RUNNER_TEMP/radhe-marble-health.json" >/dev/null
+          echo 'Radhe Marble health check passed'
